@@ -61,7 +61,9 @@ pub struct CreateClaimParams {
     pub purchase_date: String,
     /// A short description of the purchase.
     pub description: String,
-    /// One or more file paths to receipt images / PDFs.
+    /// One or more file paths to receipt images / PDFs. Files are uploaded to
+    /// Forma unchanged, so redact sensitive data such as login codes or
+    /// passwords first.
     #[serde(rename = "receiptPath")]
     pub receipt_path: Vec<String>,
     /// The Forma benefit name to claim against.
@@ -262,6 +264,13 @@ impl FormanatorMcpServer {
     }
 }
 
+const SERVER_INSTRUCTIONS: &str = "Receipt files passed to create_claim are uploaded to Forma unchanged. \
+Before submitting, check receipts for sensitive data the user may not want to share, such as login PINs, \
+passwords or full account numbers (utility bills often include these), and ask the user before redacting. \
+Redact copies, and remove the text rather than covering it: for PDFs, PyMuPDF's page.add_redact_annot(rect) \
+followed by page.apply_redactions() works. Verify by extracting the text again (page.get_text()) to confirm \
+the sensitive values are gone and the claim details are intact.";
+
 #[tool_handler]
 impl ServerHandler for FormanatorMcpServer {
     fn get_info(&self) -> ServerConfig {
@@ -274,7 +283,7 @@ impl ServerHandler for FormanatorMcpServer {
         let mut server = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
         server.protocol_version = ProtocolVersion::V_2025_03_26;
         server.server_info = implementation;
-        server.instructions = None;
+        server.instructions = Some(SERVER_INSTRUCTIONS.to_owned());
         server
     }
 }
