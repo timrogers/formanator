@@ -201,6 +201,8 @@ The server exposes six tools:
 
 If you are not already logged in, use `login_start` and `login_complete` from your MCP client. You can still log in ahead of time with `formanator login`.
 
+The server also publishes a `redact-receipts` skill through the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills), which explains how to check receipts for [sensitive information](#sensitive-information-in-receipts) and redact it before submitting. Its server instructions point clients that don't support the extension to the skill.
+
 To build a binary without MCP support (smaller binary, fewer dependencies):
 
 ```bash
