@@ -8,11 +8,13 @@ use std::{
 };
 
 use anyhow::Result;
+use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{
     ErrorData as McpError, ServerHandler, ServiceExt, handler::server::tool::ToolRouter,
     handler::server::wrapper::Parameters, model::*, schemars, tool, tool_handler, tool_router,
     transport::stdio,
 };
+use sha2::{Digest, Sha256};
 
 use crate::claims::{ClaimInput, claim_input_to_create_options};
 use crate::cli::McpArgs;
@@ -61,7 +63,9 @@ pub struct CreateClaimParams {
     pub purchase_date: String,
     /// A short description of the purchase.
     pub description: String,
-    /// One or more file paths to receipt images / PDFs.
+    /// One or more file paths to receipt images / PDFs. Files are uploaded to
+    /// Forma unchanged, so redact sensitive data such as login codes or
+    /// passwords first.
     #[serde(rename = "receiptPath")]
     pub receipt_path: Vec<String>,
     /// The Forma benefit name to claim against.
@@ -262,6 +266,55 @@ impl FormanatorMcpServer {
     }
 }
 
+const SERVER_INSTRUCTIONS: &str = "Privacy matters: receipt files passed to create_claim are uploaded to Forma unchanged, and they often contain sensitive data such as login PINs, passwords or account numbers. Before submitting, check each receipt, tell the user what you found and ask before redacting. Redact copies so the text is removed rather than covered, and verify the result. The skill at skill://redact-receipts/SKILL.md describes how, including using PyMuPDF for PDFs.";
+
+const SKILLS_EXTENSION_ID: &str = "io.modelcontextprotocol/skills";
+const SKILL_TTL_MS: u64 = 300_000;
+const REDACT_RECEIPTS_SKILL_URI: &str = "skill://redact-receipts/SKILL.md";
+const REDACT_RECEIPTS_SKILL: &str = include_str!("skills/redact-receipts/SKILL.md");
+
+/// Parses the flat `key: value` YAML frontmatter used by bundled skills.
+fn skill_frontmatter(skill: &str) -> serde_json::Map<String, serde_json::Value> {
+    let mut lines = skill.lines();
+    assert_eq!(
+        lines.next(),
+        Some("---"),
+        "SKILL.md must start with frontmatter"
+    );
+    lines
+        .take_while(|line| *line != "---")
+        .map(|line| {
+            let (key, value) = line
+                .split_once(": ")
+                .unwrap_or_else(|| panic!("Unsupported SKILL.md frontmatter line: {line}"));
+            (key.to_owned(), serde_json::Value::String(value.to_owned()))
+        })
+        .collect()
+}
+
+fn redact_receipts_skill_entry() -> serde_json::Value {
+    let digest: String = Sha256::digest(REDACT_RECEIPTS_SKILL.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    serde_json::json!({
+        "uri": REDACT_RECEIPTS_SKILL_URI,
+        "frontmatter": skill_frontmatter(REDACT_RECEIPTS_SKILL),
+        "resources": [{
+            "uri": REDACT_RECEIPTS_SKILL_URI,
+            "digest": format!("sha256:{digest}"),
+            "size": REDACT_RECEIPTS_SKILL.len(),
+        }],
+    })
+}
+
+fn unknown_skill_error(uri: Option<&str>) -> McpError {
+    McpError::invalid_params(
+        format!("Unknown skill resource: {}", uri.unwrap_or("<missing>")),
+        None,
+    )
+}
+
 #[tool_handler]
 impl ServerHandler for FormanatorMcpServer {
     fn get_info(&self) -> ServerConfig {
@@ -271,11 +324,83 @@ impl ServerHandler for FormanatorMcpServer {
         implementation.website_url =
             Some("https://github.com/timrogers/formanator-rust".to_owned());
 
-        let mut server = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
+        let mut extensions = ExtensionCapabilities::new();
+        extensions.insert(SKILLS_EXTENSION_ID.to_owned(), Default::default());
+        let capabilities = ServerCapabilities::builder()
+            .enable_extensions_with(extensions)
+            .enable_tools()
+            .enable_resources()
+            .build();
+        let mut server = ServerConfig::new(capabilities);
         server.protocol_version = ProtocolVersion::V_2025_03_26;
         server.server_info = implementation;
-        server.instructions = None;
+        server.instructions = Some(SERVER_INSTRUCTIONS.to_owned());
         server
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, McpError> {
+        Ok(ListResourcesResult::with_all_items(vec![
+            Resource::new(REDACT_RECEIPTS_SKILL_URI, "redact-receipts")
+                .with_description("Skill: check receipts for sensitive data and redact it before submitting claims")
+                .with_mime_type("text/markdown")
+                .with_size(REDACT_RECEIPTS_SKILL.len() as u64),
+        ]))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, McpError> {
+        if request.uri != REDACT_RECEIPTS_SKILL_URI {
+            return Err(unknown_skill_error(Some(&request.uri)));
+        }
+        Ok(ReadResourceResult::new(vec![
+            ResourceContents::text(REDACT_RECEIPTS_SKILL, REDACT_RECEIPTS_SKILL_URI)
+                .with_mime_type("text/markdown"),
+        ])
+        .with_ttl_ms(SKILL_TTL_MS)
+        .into())
+    }
+
+    async fn on_custom_request(
+        &self,
+        request: CustomRequest,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<CustomResult, McpError> {
+        match request.method.as_str() {
+            "skills/list" => Ok(CustomResult::new(serde_json::json!({
+                "resultType": "complete",
+                "skills": [redact_receipts_skill_entry()],
+                "ttlMs": SKILL_TTL_MS,
+                "cacheScope": "public",
+            }))),
+            "skills/get" => {
+                let uri = request
+                    .params
+                    .as_ref()
+                    .and_then(|params| params.get("uri"))
+                    .and_then(serde_json::Value::as_str);
+                if uri != Some(REDACT_RECEIPTS_SKILL_URI) {
+                    return Err(unknown_skill_error(uri));
+                }
+                Ok(CustomResult::new(serde_json::json!({
+                    "resultType": "complete",
+                    "skill": redact_receipts_skill_entry(),
+                    "ttlMs": SKILL_TTL_MS,
+                    "cacheScope": "public",
+                })))
+            }
+            _ => Err(McpError::new(
+                ErrorCode::METHOD_NOT_FOUND,
+                request.method,
+                None,
+            )),
+        }
     }
 }
 
@@ -334,6 +459,18 @@ mod tests {
     use crate::{forma::set_api_base, keychain};
 
     const TOKEN: &str = "mcp-login-token";
+
+    #[test]
+    fn redact_receipts_skill_frontmatter_matches_its_directory() {
+        let frontmatter = skill_frontmatter(REDACT_RECEIPTS_SKILL);
+        assert_eq!(frontmatter["name"], "redact-receipts");
+        assert!(REDACT_RECEIPTS_SKILL_URI.ends_with("/redact-receipts/SKILL.md"));
+        assert!(
+            frontmatter["description"]
+                .as_str()
+                .is_some_and(|d| !d.is_empty())
+        );
+    }
 
     struct EnvVarGuard {
         key: &'static str,

@@ -101,6 +101,12 @@ Jev receives only the merchant, description and the valid benefit/category pairs
 
 Full inference from a receipt, including benefit and category selection, continues to use the configured vision-capable LLM.
 
+### Sensitive information in receipts
+
+Formanator uploads receipt files to Forma exactly as they are. When claim details are inferred from a receipt, the image (or the first page of a PDF) is also sent to the configured LLM provider.
+
+Before using a receipt, check it for information you don't want to share, such as login codes, passwords, PINs or full account numbers, and redact it. Make sure the redaction removes the underlying text: a black box drawn over a PDF can leave the text selectable and searchable.
+
 ### Submitting claims in bulk
 
 #### Automatically submitting all receipts in a directory (recommended)
@@ -194,6 +200,8 @@ The server exposes six tools:
 - `create_claim` — create a new claim.
 
 If you are not already logged in, use `login_start` and `login_complete` from your MCP client. You can still log in ahead of time with `formanator login`.
+
+The server also publishes a `redact-receipts` skill through the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills), which explains how to check receipts for [sensitive information](#sensitive-information-in-receipts) and redact it before submitting. Its server instructions point clients that don't support the extension to the skill.
 
 To build a binary without MCP support (smaller binary, fewer dependencies):
 
