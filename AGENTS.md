@@ -16,6 +16,12 @@
 - Update `README.md` when user-facing behavior or developer workflow changes.
 - Avoid changing dependencies or feature flags unless the task requires it.
 
+## Helping users prepare receipts
+
+- Receipts are uploaded to Forma unchanged, so look for credentials or other sensitive data (for example, utility bills often include login PINs or passwords) and ask the user before redacting.
+- Redact PDFs on copies using [PyMuPDF](https://pymupdf.readthedocs.io/): find the text with `page.search_for(...)`, call `page.add_redact_annot(rect)` for each match, then `page.apply_redactions()` and save. This removes the text rather than covering it.
+- Verify the result by extracting the text again (`page.get_text()`) to confirm the sensitive values are gone and the claim details are intact.
+
 ## Build, test, and validation
 
 Use the same checks that GitHub Actions uses:
