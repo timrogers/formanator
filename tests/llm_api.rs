@@ -347,5 +347,74 @@ fn infer_category_and_benefit_falls_back_to_copilot_and_fails_with_bogus_cli_pat
         .expect_err("should fail to launch the bogus Copilot CLI");
     // Just assert that an error was produced; the exact message comes from the
     // SDK / OS and is not stable across platforms.
-    assert!(!format!("{err}").is_empty(), "{err}");
+    let details = format!("{err:#}");
+    assert!(details.contains("Failed to start the GitHub Copilot CLI"));
+    assert!(!details.contains("requires the `runtime` Cargo feature"));
+}
+
+#[test]
+fn copilot_sdk_accepts_protocol_four() {
+    use std::io::{BufRead, BufReader, Read};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    use copilot_sdk::{Client, ClientMode, ClientOptions, RuntimeConnection, TcpRuntimeOptions};
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut header = String::new();
+        reader.read_line(&mut header).unwrap();
+        let length: usize = header
+            .trim()
+            .split_once(':')
+            .unwrap()
+            .1
+            .trim()
+            .parse()
+            .unwrap();
+        header.clear();
+        reader.read_line(&mut header).unwrap();
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(request["method"], "connect");
+        let response = serde_json::json!({
+            "jsonrpc": "2.0", "id": request["id"],
+            "result": {"ok": true, "protocolVersion": 4, "version": "test"}
+        })
+        .to_string();
+        write!(
+            stream,
+            "Content-Length: {}\r\n\r\n{}",
+            response.len(),
+            response
+        )
+        .unwrap();
+    });
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let options = ClientOptions::new(ClientMode::Empty).with_runtime(RuntimeConnection::Tcp(
+            TcpRuntimeOptions {
+                host: address.ip().to_string(),
+                port: address.port(),
+                connection_token: None,
+            },
+        ));
+        let client = tokio::time::timeout(Duration::from_secs(5), Client::start(options))
+            .await
+            .expect("protocol handshake timed out")
+            .expect("protocol 4 should be accepted");
+        assert_eq!(client.protocol_version(), Some(4));
+    });
+    server.join().unwrap();
 }
