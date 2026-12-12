@@ -71,7 +71,7 @@ Once a day, Formanator checks GitHub for a newer release. When one is available,
 
 When submitting a claim you can either provide every detail manually or let an LLM infer them. Three providers are supported:
 
-- **GitHub Copilot CLI** — _the default._ If you don't configure an OpenAI-compatible API key, Formanator uses the [GitHub Copilot CLI](https://github.com/features/copilot/cli) for inference. Formanator detects the `copilot` binary on your `PATH` automatically; if it lives elsewhere, set the `COPILOT_CLI_PATH` environment variable or pass `--copilot-cli-path` with the path to the binary.
+- **GitHub Copilot CLI** — _the default._ If you don't configure an OpenAI-compatible API key, Formanator uses the [GitHub Copilot CLI](https://github.com/features/copilot/cli) for inference. Formanator requires Copilot CLI v1.0.113 or later. Formanator detects the `copilot` binary on your `PATH` automatically; if it lives elsewhere, set the `COPILOT_CLI_PATH` environment variable or pass `--copilot-cli-path` with the path to the binary.
 - **OpenAI** — billed to your OpenAI account. Set the `OPENAI_API_KEY` environment variable, or pass `--openai-api-key`. You can also customise the model with `OPENAI_MODEL` / `--openai-model` (default: `gpt-5.4-mini`).
 - **Other OpenAI-compatible inference providers** — any provider with an OpenAI-compatible API (e.g. Azure OpenAI, Ollama, or a local model server). Set `OPENAI_API_KEY` / `--openai-api-key` to your API key and `OPENAI_BASE_URL` / `--openai-base-url` to the provider's base URL (default: `https://api.openai.com/v1`). Set the model with `OPENAI_MODEL` / `--openai-model`.
 
