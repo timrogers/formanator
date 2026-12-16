@@ -4,7 +4,6 @@ version = "5.4.1"
 edition = "2024"
 authors = ["Tim Rogers <me@timrogers.co.uk>"]
 description = "Submit Forma <https://joinforma.com> benefit claims from the command line and Model Context Protocol (MCP) clients, with support for AI-powered receipt analysis with an LLM or Jev"
-homepage = "https://github.com/timrogers/formanator"
 repository = "https://github.com/timrogers/formanator"
 license = "MIT"
 readme = "README.md"
