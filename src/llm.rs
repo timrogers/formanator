@@ -2,7 +2,7 @@
 //!
 //! 1. The OpenAI API, spoken via the `async-openai` crate (the OpenAI
 //!    chat-completions protocol).
-//! 2. The GitHub Copilot CLI, via the `github-copilot-sdk` crate. This is the
+//! 2. The GitHub Copilot CLI, via the `copilot-sdk` crate. This is the
 //!    default when no OpenAI API key has been provided.
 
 use std::path::{Path, PathBuf};
@@ -20,8 +20,11 @@ use async_openai::types::chat::{
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use github_copilot_sdk::types::{Attachment, MessageOptions, SessionConfig};
-use github_copilot_sdk::{CliProgram, Client as CopilotClient, ClientOptions};
+use copilot_sdk::types::{Attachment, CreateSessionOptions, MessageOptions};
+use copilot_sdk::{
+    CliProgram, Client as CopilotClient, ClientMode, ClientOptions, RuntimeConnection,
+    SpawnedProcessOptions,
+};
 use regex::Regex;
 use serde::Deserialize;
 
@@ -255,8 +258,9 @@ async fn copilot_complete(
         eprintln!("[verbose] > GitHub Copilot CLI inference (program: {program:?})");
     }
 
-    let mut options = ClientOptions::default();
-    options.program = program;
+    let options = ClientOptions::new(ClientMode::CodingAgent).with_runtime(
+        RuntimeConnection::for_spawned_stdio(SpawnedProcessOptions::new().with_program(program)),
+    );
 
     let client = CopilotClient::start(options)
         .await
@@ -280,7 +284,10 @@ async fn copilot_run_session(
     image: Option<(String, String)>,
 ) -> Result<String> {
     let session = client
-        .create_session(SessionConfig::default().approve_all_permissions())
+        .create_session(
+            CreateSessionOptions::default()
+                .with_permissions(|group| group.approve_all_permissions()),
+        )
         .await
         .context("Failed to create a GitHub Copilot session")
         .context(ProviderUnavailable)?;
