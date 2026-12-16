@@ -890,6 +890,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serial_test",
+ "sha2",
  "tabled",
  "tempfile",
  "tokio",
