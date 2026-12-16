@@ -8,7 +8,7 @@ repository = "https://github.com/timrogers/formanator"
 license = "MIT"
 readme = "README.md"
 categories = ["command-line-utilities"]
-keywords = ["forma", "joinforma", "benefits", "expenses", "claims", "jev"]
+keywords = ["forma", "copilot-sdk", "jev", "openai"]
 rust-version = "1.94"
 
 [dependencies]
