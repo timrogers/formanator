@@ -26,6 +26,7 @@ pub fn run(args: ListClaimsArgs) -> Result<()> {
     let mut header = vec![
         "Reimbursement Vendor".to_string(),
         "Employee Note".to_string(),
+        "Benefit".to_string(),
         "Amount".to_string(),
         "Category".to_string(),
         "Subcategory".to_string(),
@@ -43,6 +44,11 @@ pub fn run(args: ListClaimsArgs) -> Result<()> {
         let mut row = vec![
             claim.reimbursement_vendor.clone().unwrap_or_default(),
             claim.employee_note.clone().unwrap_or_default(),
+            claim
+                .benefit_name
+                .clone()
+                .or_else(|| claim.benefit_id.clone())
+                .unwrap_or_default(),
             claim.amount.map(|a| a.to_string()).unwrap_or_default(),
             claim.category.clone().unwrap_or_default(),
             claim.subcategory.clone().unwrap_or_default(),
