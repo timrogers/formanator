@@ -306,6 +306,28 @@ fn list_claims_in_progress_filter_returns_only_matching_claims() {
 
 #[test]
 #[serial]
+fn list_claims_pending_filter_returns_only_pending_claims() {
+    let (server, mut cmd, _home) = cli_with_server();
+    server.mock(|when, then| {
+        when.method(GET).path("/client/api/v2/claims");
+        then.status(200).body(fixture("claims_list_pending.json"));
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/client/api/v3/settings/profile");
+        then.status(200).body(fixture("profile_response.json"));
+    });
+
+    cmd.env("FORMANATOR_ACCESS_TOKEN", TOKEN)
+        .args(["list-claims", "--filter", "pending"])
+        .assert()
+        .success()
+        .stdout(contains("Open University"))
+        .stdout(contains("Peloton").not())
+        .stdout(contains("Grab").not());
+}
+
+#[test]
+#[serial]
 fn submit_claim_dry_run_resolves_ids_without_posting_a_claim() {
     let (server, mut cmd, _home) = cli_with_server();
     let profile = server.mock(|when, then| {

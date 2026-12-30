@@ -169,6 +169,7 @@ Use `formanator benefits` and `formanator categories --benefit <benefit>` to dis
 ```bash
 formanator list-claims
 formanator list-claims --filter in_progress
+formanator list-claims --filter pending
 ```
 
 Each claim shows the benefit it was submitted against.
@@ -194,7 +195,7 @@ The server exposes six tools:
 - `login_start` — request a Forma magic link by email.
 - `login_complete` — complete login by pasting the emailed magic link.
 - `list_benefits_with_categories` — list all benefits with their categories and remaining balances.
-- `list_claims` — list claims, including the benefit each claim was submitted against (`benefit_id` and `benefit_name`), with optional filtering (currently only `in_progress`).
+- `list_claims` — list claims, including the benefit each claim was submitted against (`benefit_id` and `benefit_name`), with optional filtering (`in_progress` or `pending`).
 - `create_claim` — create a new claim.
 
 If you are not already logged in, use `login_start` and `login_complete` from your MCP client. You can still log in ahead of time with `formanator login`.

@@ -12,10 +12,13 @@ pub fn run(args: ListClaimsArgs) -> Result<()> {
 
     let filter = match args.filter.as_deref() {
         None => None,
-        Some("in_progress") => Some(ClaimsFilter::InProgress),
-        Some(other) => {
-            bail!("Invalid filter value '{other}'. Currently supported filters: in_progress")
-        }
+        Some(value) => match ClaimsFilter::parse(value) {
+            Some(filter) => Some(filter),
+            None => bail!(
+                "Invalid filter value '{value}'. Currently supported filters: {}",
+                ClaimsFilter::SUPPORTED_VALUES
+            ),
+        },
     };
 
     let claims = get_claims_list(&access_token, filter)?;

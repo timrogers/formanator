@@ -16,6 +16,7 @@ at are omitted, except where useful for round-trip testing.
 | `claims_list_page0.json` | `GET /client/api/v2/claims?page=0` (full page; numeric `limit`) |
 | `claims_list_page1.json` | `GET /client/api/v2/claims?page=1` (final, partial page; **stringly-typed `limit`** — Forma sometimes returns `limit` as a string, and the client must tolerate both) |
 | `claims_list_in_progress.json` | Single-page response containing in-progress and completed claims |
+| `claims_list_pending.json` | Single-page response containing pending, in-progress and completed claims |
 | `magic_link_request_response.json` | `POST /client/auth/v2/login/magic` (request body + success response) |
 | `magic_link_exchange_response.json` | `GET /client/auth/v2/login/magic` (exchange success response) |
 | `create_claim_response_success.json` | `POST /client/api/v2/claims` success body |

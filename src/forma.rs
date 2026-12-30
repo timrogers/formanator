@@ -452,6 +452,26 @@ pub fn get_benefits_with_categories(access_token: &str) -> Result<Vec<BenefitWit
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaimsFilter {
     InProgress,
+    Pending,
+}
+
+impl ClaimsFilter {
+    pub const SUPPORTED_VALUES: &'static str = "in_progress, pending";
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "in_progress" => Some(Self::InProgress),
+            "pending" => Some(Self::Pending),
+            _ => None,
+        }
+    }
+
+    fn status(self) -> &'static str {
+        match self {
+            Self::InProgress => "in_progress",
+            Self::Pending => "pending",
+        }
+    }
 }
 
 fn fetch_claims_page(access_token: &str, page: u32) -> Result<ClaimsListData> {
@@ -507,10 +527,9 @@ pub fn get_claims_list(access_token: &str, filter: Option<ClaimsFilter>) -> Resu
         page += 1;
     }
 
-    if filter == Some(ClaimsFilter::InProgress) {
-        all.retain(|c| {
-            c.status == "in_progress" || c.reimbursement_status.as_deref() == Some("in_progress")
-        });
+    if let Some(filter) = filter {
+        let status = filter.status();
+        all.retain(|c| c.status == status || c.reimbursement_status.as_deref() == Some(status));
     }
 
     if all.iter().any(|c| c.benefit_id.is_some()) {

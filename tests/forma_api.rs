@@ -292,6 +292,24 @@ fn get_claims_list_in_progress_filter() {
 
 #[test]
 #[serial]
+fn get_claims_list_pending_filter() {
+    let (server, _guard) = forma_server();
+    server.mock(|when, then| {
+        when.method(GET).path("/client/api/v2/claims");
+        then.status(200).body(fixture("claims_list_pending.json"));
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/client/api/v3/settings/profile");
+        then.status(200).body(fixture("profile_response.json"));
+    });
+
+    let claims = get_claims_list(TOKEN, Some(ClaimsFilter::Pending)).expect("should fetch");
+    let ids: Vec<&str> = claims.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, vec!["pd1a1111-1111-4111-8111-111111111111"]);
+}
+
+#[test]
+#[serial]
 fn get_claims_list_propagates_friendly_error() {
     let (server, _guard) = forma_server();
     server.mock(|when, then| {
