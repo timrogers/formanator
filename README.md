@@ -171,6 +171,8 @@ formanator list-claims
 formanator list-claims --filter in_progress
 ```
 
+Each claim shows the benefit it was submitted against.
+
 ## Model Context Protocol (MCP) usage
 
 Formanator can run as an MCP server over stdio so AI assistants can interact with your Forma account programmatically.
@@ -192,7 +194,7 @@ The server exposes six tools:
 - `login_start` — request a Forma magic link by email.
 - `login_complete` — complete login by pasting the emailed magic link.
 - `list_benefits_with_categories` — list all benefits with their categories and remaining balances.
-- `list_claims` — list claims, with optional filtering (currently only `in_progress`).
+- `list_claims` — list claims, including the benefit each claim was submitted against (`benefit_id` and `benefit_name`), with optional filtering (currently only `in_progress`).
 - `create_claim` — create a new claim.
 
 If you are not already logged in, use `login_start` and `login_complete` from your MCP client. You can still log in ahead of time with `formanator login`.

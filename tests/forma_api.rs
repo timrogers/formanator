@@ -216,8 +216,13 @@ fn get_claims_list_paginates_until_a_partial_page() {
             .query_param("page", "1");
         then.status(200).body(fixture("claims_list_page1.json"));
     });
+    let profile = server.mock(|when, then| {
+        when.method(GET).path("/client/api/v3/settings/profile");
+        then.status(200).body(fixture("profile_response.json"));
+    });
 
     let claims = get_claims_list(TOKEN, None).expect("should fetch");
+    profile.assert();
     page0.assert();
     page1.assert();
     assert_eq!(claims.len(), 3);
@@ -246,6 +251,19 @@ fn get_claims_list_paginates_until_a_partial_page() {
         in_progress_claim.reimbursement_vendor.as_deref(),
         Some("Amazon")
     );
+    assert_eq!(
+        in_progress_claim.benefit_id.as_deref(),
+        Some("wallet-0001-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+    );
+    assert_eq!(
+        in_progress_claim.benefit_name.as_deref(),
+        Some("Flexible Reimbursement Account")
+    );
+    let learning_claim = claims
+        .iter()
+        .find(|c| c.id == "c3aa3333-3333-4333-8333-333333333333")
+        .unwrap();
+    assert_eq!(learning_claim.benefit_name.as_deref(), Some("Learning"));
 }
 
 #[test]
@@ -256,6 +274,10 @@ fn get_claims_list_in_progress_filter() {
         when.method(GET).path("/client/api/v2/claims");
         then.status(200)
             .body(fixture("claims_list_in_progress.json"));
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/client/api/v3/settings/profile");
+        then.status(200).body(fixture("profile_response.json"));
     });
 
     let claims = get_claims_list(TOKEN, Some(ClaimsFilter::InProgress)).expect("should fetch");

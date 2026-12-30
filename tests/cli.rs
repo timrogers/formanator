@@ -260,6 +260,10 @@ fn list_claims_renders_pagination_results_as_a_table() {
             .query_param("page", "1");
         then.status(200).body(fixture("claims_list_page1.json"));
     });
+    server.mock(|when, then| {
+        when.method(GET).path("/client/api/v3/settings/profile");
+        then.status(200).body(fixture("profile_response.json"));
+    });
 
     cmd.env("FORMANATOR_ACCESS_TOKEN", TOKEN)
         .arg("list-claims")
@@ -268,6 +272,9 @@ fn list_claims_renders_pagination_results_as_a_table() {
         .stdout(contains("Apple"))
         .stdout(contains("Amazon"))
         .stdout(contains("Open University"))
+        .stdout(contains("Benefit"))
+        .stdout(contains("Flexible Reimbursement Account"))
+        .stdout(contains("Learning"))
         // The "Payout Status" column is added when at least one claim has one.
         .stdout(contains("Payout Status"));
 }
@@ -280,6 +287,10 @@ fn list_claims_in_progress_filter_returns_only_matching_claims() {
         when.method(GET).path("/client/api/v2/claims");
         then.status(200)
             .body(fixture("claims_list_in_progress.json"));
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/client/api/v3/settings/profile");
+        then.status(200).body(fixture("profile_response.json"));
     });
 
     cmd.env("FORMANATOR_ACCESS_TOKEN", TOKEN)

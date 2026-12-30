@@ -1,5 +1,6 @@
 //! HTTP client for the Forma API (`https://api.joinforma.com`).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -154,6 +155,8 @@ pub struct BenefitWithCategories {
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Claim {
     pub id: String,
+    pub benefit_id: Option<String>,
+    pub benefit_name: Option<String>,
     pub status: String,
     pub reimbursement_status: Option<String>,
     pub payout_status: Option<String>,
@@ -268,6 +271,7 @@ struct RawClaim {
 
 #[derive(Debug, Deserialize)]
 struct RawReimbursement {
+    default_employee_wallet_id: Option<String>,
     status: Option<String>,
     payout_status: Option<String>,
     amount: Option<f64>,
@@ -482,6 +486,8 @@ pub fn get_claims_list(access_token: &str, filter: Option<ClaimsFilter>) -> Resu
         for raw in data.claims {
             all.push(Claim {
                 id: raw.id,
+                benefit_id: raw.reimbursement.default_employee_wallet_id,
+                benefit_name: None,
                 status: raw.status,
                 reimbursement_status: raw.reimbursement.status,
                 payout_status: raw.reimbursement.payout_status,
@@ -505,6 +511,22 @@ pub fn get_claims_list(access_token: &str, filter: Option<ClaimsFilter>) -> Resu
         all.retain(|c| {
             c.status == "in_progress" || c.reimbursement_status.as_deref() == Some("in_progress")
         });
+    }
+
+    if all.iter().any(|c| c.benefit_id.is_some()) {
+        let wallet_names: HashMap<String, String> = get_profile(access_token)?
+            .data
+            .employee
+            .employee_wallets
+            .into_iter()
+            .map(|w| (w.id, w.company_wallet_configuration.wallet_name))
+            .collect();
+        for claim in &mut all {
+            claim.benefit_name = claim
+                .benefit_id
+                .as_ref()
+                .and_then(|id| wallet_names.get(id).cloned());
+        }
     }
     Ok(all)
 }
