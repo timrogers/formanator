@@ -79,6 +79,20 @@ When submitting a claim you can either provide every detail manually or let an L
 
 If both an OpenAI-compatible API key and the GitHub Copilot CLI are available, Formanator prefers the OpenAI-compatible API.
 
+#### Choosing how benefits and categories are selected
+
+When you provide the amount, merchant, purchase date and description yourself, Formanator only needs to infer the benefit and category. Choose how with `--category-provider` or the `FORMANATOR_CATEGORY_PROVIDER` environment variable:
+
+- `auto` — _the default._ Uses the OpenAI-compatible provider when an API key is set. Otherwise, uses GitHub Copilot's decision model, falling back to the GitHub Copilot CLI when it's uncertain.
+- `llm` — always uses the OpenAI-compatible provider or GitHub Copilot CLI, without a decision model.
+- `jev` — uses TypeSafe's Jev decision model (see below).
+
+#### Using GitHub Copilot's decision model
+
+[Decision models](https://github.com/microsoft/copilot-sdk/blob/main/docs/features/decision-models.md) answer narrowly defined questions with probabilities instead of free-form text. When you're using GitHub Copilot, Formanator asks your account's default decision model to pick from the categories returned by Forma, and claims against the first benefit that offers the chosen category. The decision model receives only the merchant, description, categories and the benefits that offer them.
+
+If the decision model's chosen option has a probability below 0.5, it determines that none of the categories match, or it returns an error (for example because decision models aren't enabled for your account), Formanator prints why and falls back to the GitHub Copilot CLI. Decision models are experimental in the Copilot SDK and CLI. To skip them, pass `--category-provider llm` or set `FORMANATOR_CATEGORY_PROVIDER=llm`.
+
 #### Using Jev for benefit and category selection
 
 [Jev](https://docs.typesafe.ai/introduction) is TypeSafe's System One decision model. Instead of generating free-form text, it answers narrowly defined questions with typed choices and calibrated probabilities that application code can validate and act on.
@@ -124,7 +138,7 @@ formanator submit-claims-from-directory --directory input/ --yolo
 #### Manually submitting receipts using a CSV template
 
 1. Generate a template: `formanator generate-template-csv` (writes `claims.csv`).
-2. Fill in one row per claim. You can leave `benefit` and `category` blank to have them inferred from the other fields, optionally using `--category-provider jev`, or leave every column except `receiptPath` blank to have all claim details inferred from the receipt using the configured LLM. Comma-separate paths in the `receiptPath` column to attach multiple receipts.
+2. Fill in one row per claim. You can leave `benefit` and `category` blank to have them inferred from the other fields using `--category-provider` (see above), or leave every column except `receiptPath` blank to have all claim details inferred from the receipt using the configured LLM. Comma-separate paths in the `receiptPath` column to attach multiple receipts.
 3. Optionally validate up-front: `formanator validate-csv --input-path claims.csv`.
 4. Submit: `formanator submit-claims-from-csv --input-path claims.csv`.
 

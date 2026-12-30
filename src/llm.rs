@@ -123,6 +123,12 @@ enum Provider {
     Copilot { cli_path: Option<PathBuf> },
 }
 
+/// Whether an OpenAI-compatible API key was provided, which makes it the
+/// inference provider instead of the GitHub Copilot CLI.
+pub(crate) fn has_openai_api_key(openai_api_key: Option<&str>) -> bool {
+    openai_api_key.is_some_and(|s| !s.is_empty())
+}
+
 /// Decide which inference provider to use. An OpenAI API key, when present,
 /// takes precedence (handled by [`resolve_api_config`]). Otherwise we fall
 /// back to the GitHub Copilot CLI.
@@ -132,9 +138,7 @@ fn resolve_provider(
     openai_model: Option<&str>,
     copilot_cli_path: Option<&Path>,
 ) -> Result<Provider> {
-    let has_openai = openai_api_key.is_some_and(|s| !s.is_empty());
-
-    if has_openai {
+    if has_openai_api_key(openai_api_key) {
         Ok(Provider::OpenAiCompatible(Box::new(resolve_api_config(
             openai_api_key,
             openai_base_url,
@@ -147,7 +151,7 @@ fn resolve_provider(
     }
 }
 
-fn run_blocking<F: std::future::Future<Output = Result<String>>>(future: F) -> Result<String> {
+pub(crate) fn run_blocking<T, F: std::future::Future<Output = Result<T>>>(future: F) -> Result<T> {
     use std::sync::OnceLock;
     use tokio::runtime::{Handle, Runtime};
 
@@ -249,6 +253,20 @@ async fn copilot_complete(
     prompt: String,
     image: Option<(String, String)>,
 ) -> Result<String> {
+    let client = start_copilot_client(cli_path).await?;
+
+    let result = copilot_run_session(&client, prompt, image).await;
+
+    // Always attempt to shut the CLI process down cleanly, regardless of
+    // whether the request succeeded.
+    let _ = client.stop().await;
+
+    result
+}
+
+/// Start the GitHub Copilot CLI, using `cli_path` when given and otherwise
+/// the binary detected on `PATH`. Callers must stop the returned client.
+pub(crate) async fn start_copilot_client(cli_path: Option<&Path>) -> Result<CopilotClient> {
     let program = match cli_path {
         Some(path) => CliProgram::Path(path.to_path_buf()),
         None => detect_copilot_cli().map_or(CliProgram::Resolve, CliProgram::Path),
@@ -262,23 +280,15 @@ async fn copilot_complete(
         RuntimeConnection::for_spawned_stdio(SpawnedProcessOptions::new().with_program(program)),
     );
 
-    let client = CopilotClient::start(options)
+    CopilotClient::start(options)
         .await
         .context(
             "Failed to start the GitHub Copilot CLI. Ensure the `copilot` CLI is installed and on your PATH, pass --copilot-cli-path, or set COPILOT_CLI_PATH.",
         )
-        .context(ProviderUnavailable)?;
-
-    let result = copilot_run_session(&client, prompt, image).await;
-
-    // Always attempt to shut the CLI process down cleanly, regardless of
-    // whether the request succeeded.
-    let _ = client.stop().await;
-
-    result
+        .context(ProviderUnavailable)
 }
 
-async fn copilot_run_session(
+pub(crate) async fn copilot_run_session(
     client: &CopilotClient,
     prompt: String,
     image: Option<(String, String)>,
@@ -383,6 +393,27 @@ pub fn infer_category_and_benefit(
         copilot_cli_path,
     )?;
 
+    let prompt = category_prompt(merchant, description, benefits_with_categories);
+
+    let response = match &provider {
+        Provider::OpenAiCompatible(config) => {
+            let messages = vec![user_text_message(prompt)?];
+            run_blocking(call_chat_completion(config, messages))?
+        }
+        Provider::Copilot { cli_path } => {
+            run_blocking(copilot_complete(cli_path.as_deref(), prompt, None))?
+        }
+    };
+
+    match_inferred_category(&response, benefits_with_categories)
+}
+
+/// Build the prompt asking an LLM to pick a category for a claim.
+pub(crate) fn category_prompt(
+    merchant: &str,
+    description: &str,
+    benefits_with_categories: &[BenefitWithCategories],
+) -> String {
     let valid_categories: Vec<String> = benefits_with_categories
         .iter()
         .flat_map(|b| {
@@ -394,22 +425,19 @@ pub fn infer_category_and_benefit(
         })
         .collect();
 
-    let prompt = format!(
+    format!(
         "Your job is to predict the category for an expense claim based on the name of the merchant and a description of what was purchased. You should give a single, specific answer without any extra words or punctuation.\n\nHere are the possible categories:\n\n{}\n\nPlease predict the category for the following claim:\n\nMerchant: {}\nDescription: {}",
         valid_categories.join("\n"),
         merchant,
         description,
-    );
+    )
+}
 
-    let response = match &provider {
-        Provider::OpenAiCompatible(config) => {
-            let messages = vec![user_text_message(prompt)?];
-            run_blocking(call_chat_completion(config, messages))?
-        }
-        Provider::Copilot { cli_path } => {
-            run_blocking(copilot_complete(cli_path.as_deref(), prompt, None))?
-        }
-    };
+/// Map an LLM's answer to [`category_prompt`] back to a benefit and category.
+pub(crate) fn match_inferred_category(
+    response: &str,
+    benefits_with_categories: &[BenefitWithCategories],
+) -> Result<InferredCategoryAndBenefit> {
     let trimmed = response.trim().to_string();
 
     // Find the matching category to derive the benefit name.

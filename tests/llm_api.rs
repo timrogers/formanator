@@ -11,7 +11,11 @@
 
 use std::io::Write;
 
-use formanator::category_inference::CategoryInferenceSource;
+use formanator::category_inference::{
+    CategoryInferenceOptions, CategoryInferenceSource,
+    infer_category_and_benefit as infer_with_provider,
+};
+use formanator::cli::CategoryProvider;
 use formanator::forma::{Benefit, BenefitWithCategories, Category};
 use formanator::llm::{infer_all_from_receipt, infer_category_and_benefit, set_llm_api_base};
 use httpmock::prelude::*;
@@ -156,6 +160,40 @@ fn infer_category_and_benefit_resolves_llm_response_to_benefit() {
     // resolver should map that back to the FRA benefit.
     assert_eq!(result.category, "University Program");
     assert_eq!(result.benefit, "Flexible Reimbursement Account");
+    assert_eq!(result.source, CategoryInferenceSource::Llm);
+}
+
+#[test]
+#[serial]
+fn auto_category_provider_uses_openai_when_a_key_is_set() {
+    let (server, _guard) = llm_server();
+    let mock = server.mock(|when, then| {
+        when.method(POST)
+            .path("/chat/completions")
+            .header("authorization", "Bearer test-openai-key");
+        then.status(200)
+            .header("content-type", "application/json")
+            .body(fixture("llm_category_inference_response.json"));
+    });
+
+    let bwcs = fixture_benefits_with_categories();
+    let result = infer_with_provider(
+        "Open University",
+        "MBA tuition fee",
+        &bwcs,
+        &CategoryInferenceOptions {
+            provider: CategoryProvider::Auto,
+            typesafe_api_key: None,
+            openai_api_key: Some("test-openai-key"),
+            openai_base_url: None,
+            openai_model: None,
+            // A bogus path proves the Copilot CLI is never started.
+            copilot_cli_path: Some(std::path::Path::new("/no/such/copilot-cli-binary")),
+        },
+    )
+    .expect("auto should use the OpenAI-compatible provider");
+
+    mock.assert();
     assert_eq!(result.source, CategoryInferenceSource::Llm);
 }
 

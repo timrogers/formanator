@@ -6,7 +6,7 @@ use anyhow::Result;
 
 use crate::cli::CategoryProvider;
 use crate::forma::BenefitWithCategories;
-use crate::{llm, typesafe};
+use crate::{copilot_decision, llm, typesafe};
 
 const DEFAULT_JEV_MIN_CONFIDENCE: f64 = 0.5;
 
@@ -21,6 +21,7 @@ pub struct InferredCategoryAndBenefit {
 pub enum CategoryInferenceSource {
     Llm,
     Jev,
+    CopilotDecision,
 }
 
 impl CategoryInferenceSource {
@@ -28,6 +29,7 @@ impl CategoryInferenceSource {
         match self {
             Self::Llm => "The LLM",
             Self::Jev => "Jev",
+            Self::CopilotDecision => "GitHub Copilot's decision model",
         }
     }
 }
@@ -47,24 +49,35 @@ pub fn infer_category_and_benefit(
     benefits_with_categories: &[BenefitWithCategories],
     options: &CategoryInferenceOptions<'_>,
 ) -> Result<InferredCategoryAndBenefit> {
-    if matches!(options.provider, CategoryProvider::Jev) {
-        let decision = typesafe::infer_category_and_benefit(
-            merchant,
-            description,
-            benefits_with_categories,
-            options.typesafe_api_key,
-        )?;
+    match options.provider {
+        CategoryProvider::Jev => {
+            let decision = typesafe::infer_category_and_benefit(
+                merchant,
+                description,
+                benefits_with_categories,
+                options.typesafe_api_key,
+            )?;
 
-        if let Some(inferred) = decision.inferred
-            && decision.confidence >= DEFAULT_JEV_MIN_CONFIDENCE
-        {
-            return Ok(inferred);
+            if let Some(inferred) = decision.inferred
+                && decision.confidence >= DEFAULT_JEV_MIN_CONFIDENCE
+            {
+                return Ok(inferred);
+            }
+
+            eprintln!(
+                "Jev was uncertain about the category (confidence {:.2}); falling back to LLM inference.",
+                decision.confidence
+            );
         }
-
-        eprintln!(
-            "Jev was uncertain about the category (confidence {:.2}); falling back to LLM inference.",
-            decision.confidence
-        );
+        CategoryProvider::Auto if !llm::has_openai_api_key(options.openai_api_key) => {
+            return copilot_decision::infer_category_and_benefit(
+                merchant,
+                description,
+                benefits_with_categories,
+                options.copilot_cli_path,
+            );
+        }
+        CategoryProvider::Auto | CategoryProvider::Llm => {}
     }
 
     llm::infer_category_and_benefit(
@@ -86,5 +99,9 @@ mod tests {
     fn inference_sources_have_user_facing_names() {
         assert_eq!(CategoryInferenceSource::Llm.display_name(), "The LLM");
         assert_eq!(CategoryInferenceSource::Jev.display_name(), "Jev");
+        assert_eq!(
+            CategoryInferenceSource::CopilotDecision.display_name(),
+            "GitHub Copilot's decision model"
+        );
     }
 }

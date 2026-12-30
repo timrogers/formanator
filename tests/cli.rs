@@ -97,15 +97,17 @@ fn unknown_subcommand_fails() {
 }
 
 #[test]
-fn submit_claim_help_lists_jev_category_options() {
+fn submit_claim_help_lists_category_provider_options() {
     Command::cargo_bin("formanator")
         .unwrap()
         .env("FORMANATOR_DISABLE_UPDATE_CHECK", "1")
+        .env_remove("FORMANATOR_CATEGORY_PROVIDER")
         .args(["submit-claim", "--help"])
         .assert()
         .success()
         .stdout(contains("--category-provider"))
         .stdout(contains("--typesafe-api-key"))
+        .stdout(contains("[default: auto]"))
         .stdout(contains("jev"));
 }
 

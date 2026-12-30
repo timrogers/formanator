@@ -7,8 +7,10 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 #[derive(Debug, Clone, Copy, Default, ValueEnum)]
 pub enum CategoryProvider {
-    /// Use the configured OpenAI-compatible provider or GitHub Copilot CLI.
+    /// Use the OpenAI-compatible provider when an API key is set; otherwise GitHub Copilot's decision model, falling back to the GitHub Copilot CLI when uncertain.
     #[default]
+    Auto,
+    /// Use the configured OpenAI-compatible provider or GitHub Copilot CLI.
     Llm,
     /// Use TypeSafe's Jev model, falling back to the LLM when uncertain.
     Jev,

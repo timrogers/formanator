@@ -137,7 +137,8 @@ pub fn run(args: SubmitClaimArgs) -> Result<()> {
         purchase_date.clone(),
     ) {
         // Legacy mode: infer benefit and category only. Uses OpenAI when a
-        // key is provided, otherwise the GitHub Copilot CLI.
+        // key is provided, otherwise GitHub Copilot (by default, its decision
+        // model first).
         let benefits = get_benefits_with_categories(&access_token)?;
         let inferred = infer_category_and_benefit(
             &merchant,
