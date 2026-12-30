@@ -162,6 +162,13 @@ pub fn run(args: SubmitClaimArgs) -> Result<()> {
                 inferred.category.magenta(),
             );
             let _ = prompt("> ")?;
+        } else {
+            println!("Inferred benefit: {}", inferred.benefit);
+            println!(
+                "Inferred category: {} ({})",
+                inferred.category,
+                inferred.source.display_name()
+            );
         }
 
         let claim = ClaimInput {

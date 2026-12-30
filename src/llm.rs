@@ -123,6 +123,22 @@ enum Provider {
     Copilot { cli_path: Option<PathBuf> },
 }
 
+impl Provider {
+    /// How a category inferred by this provider is attributed to the user.
+    /// Custom base URLs (Azure OpenAI, Ollama, ...) aren't labelled "OpenAI".
+    fn category_source(&self) -> CategoryInferenceSource {
+        match self {
+            Self::OpenAiCompatible(config)
+                if config.api_base.trim_end_matches('/') == OPENAI_BASE =>
+            {
+                CategoryInferenceSource::OpenAi
+            }
+            Self::OpenAiCompatible(_) => CategoryInferenceSource::OpenAiCompatible,
+            Self::Copilot { .. } => CategoryInferenceSource::CopilotCli,
+        }
+    }
+}
+
 /// Whether an OpenAI-compatible API key was provided, which makes it the
 /// inference provider instead of the GitHub Copilot CLI.
 pub(crate) fn has_openai_api_key(openai_api_key: Option<&str>) -> bool {
@@ -405,7 +421,11 @@ pub fn infer_category_and_benefit(
         }
     };
 
-    match_inferred_category(&response, benefits_with_categories)
+    match_inferred_category(
+        &response,
+        benefits_with_categories,
+        provider.category_source(),
+    )
 }
 
 /// Build the prompt asking an LLM to pick a category for a claim.
@@ -433,10 +453,12 @@ pub(crate) fn category_prompt(
     )
 }
 
-/// Map an LLM's answer to [`category_prompt`] back to a benefit and category.
+/// Map an LLM's answer to [`category_prompt`] back to a benefit and category,
+/// attributed to `source`.
 pub(crate) fn match_inferred_category(
     response: &str,
     benefits_with_categories: &[BenefitWithCategories],
+    source: CategoryInferenceSource,
 ) -> Result<InferredCategoryAndBenefit> {
     let trimmed = response.trim().to_string();
 
@@ -466,7 +488,7 @@ pub(crate) fn match_inferred_category(
     Ok(InferredCategoryAndBenefit {
         category: trimmed,
         benefit: matched.0.clone(),
-        source: CategoryInferenceSource::Llm,
+        source,
     })
 }
 
@@ -702,4 +724,29 @@ fn image_mime_type(path: &Path) -> String {
         _ => "image/jpeg",
     }
     .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn categories_are_attributed_to_the_provider_that_inferred_them() {
+        let source = |key: Option<&str>, base_url: Option<&str>| {
+            resolve_provider(key, base_url, None, None)
+                .unwrap()
+                .category_source()
+        };
+
+        assert_eq!(source(Some("key"), None), CategoryInferenceSource::OpenAi);
+        assert_eq!(
+            source(Some("key"), Some("https://api.openai.com/v1/")),
+            CategoryInferenceSource::OpenAi
+        );
+        assert_eq!(
+            source(Some("key"), Some("http://localhost:11434/v1")),
+            CategoryInferenceSource::OpenAiCompatible
+        );
+        assert_eq!(source(None, None), CategoryInferenceSource::CopilotCli);
+    }
 }

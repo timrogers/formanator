@@ -87,6 +87,8 @@ When you provide the amount, merchant, purchase date and description yourself, F
 - `llm` — always uses the OpenAI-compatible provider or GitHub Copilot CLI, without a decision model.
 - `jev` — uses TypeSafe's Jev decision model (see below).
 
+Formanator always shows which provider picked the category — `OpenAI`, `OpenAI-compatible API` (when you've set a custom base URL), `GitHub Copilot CLI`, `GitHub Copilot's decision model` or `Jev` — for example `Inferred category: Gym and Class Fees (GitHub Copilot's decision model)`. Whenever a decision model falls back, it also prints why.
+
 #### Using GitHub Copilot's decision model
 
 [Decision models](https://github.com/microsoft/copilot-sdk/blob/main/docs/features/decision-models.md) answer narrowly defined questions with probabilities instead of free-form text. When you're using GitHub Copilot, Formanator asks your account's default decision model to pick from the categories returned by Forma, and claims against the first benefit that offers the chosen category. The decision model receives only the merchant, description, categories and the benefits that offer them.

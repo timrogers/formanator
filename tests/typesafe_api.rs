@@ -194,7 +194,7 @@ fn low_confidence_jev_result_falls_back_to_the_configured_llm() {
     llm_mock.assert();
     assert_eq!(result.benefit, "Flexible Reimbursement Account");
     assert_eq!(result.category, "University Program");
-    assert_eq!(result.source, CategoryInferenceSource::Llm);
+    assert_eq!(result.source, CategoryInferenceSource::OpenAiCompatible);
 }
 
 #[test]

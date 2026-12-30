@@ -885,3 +885,96 @@ fn submit_claim_with_yolo_submits_without_showing_the_confirmation_prompt() {
         .stdout(contains("Claim submitted successfully"));
     create.assert();
 }
+
+/// Mock the Forma profile and an OpenAI-compatible API that picks
+/// "Gym and Class Fees" for any category inference request.
+fn mock_profile_and_category_inference(server: &MockServer) {
+    server.mock(|when, then| {
+        when.method(GET).path("/client/api/v3/settings/profile");
+        then.status(200).body(fixture("profile_response.json"));
+    });
+    server.mock(|when, then| {
+        when.method(POST).path("/chat/completions");
+        then.status(200).json_body(serde_json::json!({
+            "id": "chatcmpl-category",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "mock",
+            "choices": [{
+                "index": 0,
+                "finish_reason": "stop",
+                "message": { "role": "assistant", "content": "Gym and Class Fees" }
+            }]
+        }));
+    });
+}
+
+#[test]
+#[serial]
+fn submit_claim_with_yolo_shows_which_provider_inferred_the_category() {
+    let (server, mut cmd, _home) = cli_with_server();
+    mock_profile_and_category_inference(&server);
+    let receipt = make_fake_receipt();
+
+    cmd.env("FORMANATOR_ACCESS_TOKEN", TOKEN)
+        .args([
+            "submit-claim",
+            "--amount",
+            "50",
+            "--merchant",
+            "PureGym",
+            "--description",
+            "Monthly gym membership",
+            "--purchase-date",
+            "2026-12-01",
+            "--openai-api-key",
+            "test-openai-key",
+            "--openai-base-url",
+            &server.base_url(),
+            "--yolo",
+            "--dry-run",
+            "--receipt-path",
+        ])
+        .arg(receipt.path())
+        .assert()
+        .success()
+        .stdout(contains("Inferred benefit: Flexible Reimbursement Account"))
+        .stdout(contains(
+            "Inferred category: Gym and Class Fees (OpenAI-compatible API)",
+        ))
+        .stdout(contains("If that seems right").not());
+}
+
+#[test]
+#[serial]
+fn submit_claims_from_csv_shows_which_provider_inferred_the_category() {
+    let (server, mut cmd, _home) = cli_with_server();
+    mock_profile_and_category_inference(&server);
+    let receipt = make_fake_receipt();
+    let dir = tempfile::tempdir().unwrap();
+    let csv_path = dir.path().join("claims.csv");
+    std::fs::write(
+        &csv_path,
+        format!(
+            "benefit,category,merchant,amount,description,purchaseDate,receiptPath\n\
+             ,,PureGym,50,Monthly gym membership,2026-12-01,{}\n",
+            receipt.path().display()
+        ),
+    )
+    .unwrap();
+
+    cmd.env("FORMANATOR_ACCESS_TOKEN", TOKEN)
+        .args(["submit-claims-from-csv", "--dry-run", "--input-path"])
+        .arg(&csv_path)
+        .args([
+            "--openai-api-key",
+            "test-openai-key",
+            "--openai-base-url",
+            &server.base_url(),
+        ])
+        .assert()
+        .success()
+        .stdout(contains(
+            "Inferred category: Gym and Class Fees (OpenAI-compatible API)",
+        ));
+}

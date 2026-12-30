@@ -160,7 +160,7 @@ fn infer_category_and_benefit_resolves_llm_response_to_benefit() {
     // resolver should map that back to the FRA benefit.
     assert_eq!(result.category, "University Program");
     assert_eq!(result.benefit, "Flexible Reimbursement Account");
-    assert_eq!(result.source, CategoryInferenceSource::Llm);
+    assert_eq!(result.source, CategoryInferenceSource::OpenAiCompatible);
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn auto_category_provider_uses_openai_when_a_key_is_set() {
     .expect("auto should use the OpenAI-compatible provider");
 
     mock.assert();
-    assert_eq!(result.source, CategoryInferenceSource::Llm);
+    assert_eq!(result.source, CategoryInferenceSource::OpenAiCompatible);
 }
 
 #[test]

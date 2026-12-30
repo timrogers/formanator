@@ -19,15 +19,21 @@ pub struct InferredCategoryAndBenefit {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CategoryInferenceSource {
-    Llm,
+    OpenAi,
+    OpenAiCompatible,
+    CopilotCli,
     Jev,
     CopilotDecision,
 }
 
 impl CategoryInferenceSource {
+    /// Name of the provider that inferred the category. Works both at the
+    /// start of a sentence and in parentheses after an inferred value.
     pub fn display_name(self) -> &'static str {
         match self {
-            Self::Llm => "The LLM",
+            Self::OpenAi => "OpenAI",
+            Self::OpenAiCompatible => "OpenAI-compatible API",
+            Self::CopilotCli => "GitHub Copilot CLI",
             Self::Jev => "Jev",
             Self::CopilotDecision => "GitHub Copilot's decision model",
         }
@@ -97,7 +103,10 @@ mod tests {
 
     #[test]
     fn inference_sources_have_user_facing_names() {
-        assert_eq!(CategoryInferenceSource::Llm.display_name(), "The LLM");
+        assert_eq!(
+            CategoryInferenceSource::CopilotCli.display_name(),
+            "GitHub Copilot CLI"
+        );
         assert_eq!(CategoryInferenceSource::Jev.display_name(), "Jev");
         assert_eq!(
             CategoryInferenceSource::CopilotDecision.display_name(),

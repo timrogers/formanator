@@ -101,11 +101,17 @@ async fn infer_with_client(
         Err(error) => describe_error(&error),
     };
 
-    eprintln!("GitHub Copilot's decision model {fallback_reason}; falling back to LLM inference.");
+    eprintln!(
+        "GitHub Copilot's decision model {fallback_reason}; falling back to the GitHub Copilot CLI."
+    );
 
     let prompt = llm::category_prompt(merchant, description, benefits_with_categories);
     let response = llm::copilot_run_session(client, prompt, None).await?;
-    llm::match_inferred_category(&response, benefits_with_categories)
+    llm::match_inferred_category(
+        &response,
+        benefits_with_categories,
+        CategoryInferenceSource::CopilotCli,
+    )
 }
 
 fn build_request(
@@ -254,14 +260,36 @@ fn answer_name(answer: &DecisionAnswer) -> &str {
 /// Describe a failed `decisions.ask` call. Decision errors carry a `kind`
 /// such as `notEnabled` or `rateLimited` in their JSON-RPC error data.
 fn describe_error(error: &copilot_sdk::Error) -> String {
-    let kind = error
-        .rpc_data()
-        .and_then(|data| data.get("kind"))
-        .and_then(|kind| kind.as_str());
-    match kind {
-        Some(kind) => format!("returned an error ({kind})"),
-        None => format!("returned an error ({error})"),
-    }
+    describe_error_data(error.rpc_data()).unwrap_or_else(|| format!("returned an error ({error})"))
+}
+
+/// Describe decision error data, including any request violations, such as
+/// a question with more options than the model accepts.
+fn describe_error_data(data: Option<&serde_json::Value>) -> Option<String> {
+    let data = data?;
+    let kind = data.get("kind")?.as_str()?;
+    let violations: Vec<String> = data
+        .get("violations")
+        .and_then(|violations| violations.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|violation| {
+            let path = violation.get("path")?.as_str()?;
+            let rule = violation.get("rule")?.as_str()?;
+            let actual = violation.get("actual").and_then(|value| value.as_i64());
+            let limit = violation.get("limit").and_then(|value| value.as_i64());
+            Some(match (actual, limit) {
+                (Some(actual), Some(limit)) => format!("{path} {rule} is {actual}, limit {limit}"),
+                _ => format!("{path} {rule}"),
+            })
+        })
+        .collect();
+
+    Some(if violations.is_empty() {
+        format!("returned an error ({kind})")
+    } else {
+        format!("returned an error ({kind}: {})", violations.join("; "))
+    })
 }
 
 #[cfg(test)]
@@ -410,6 +438,25 @@ mod tests {
         for (result, expected) in cases {
             assert_eq!(interpret_result(&result, &options).unwrap_err(), expected);
         }
+    }
+
+    #[test]
+    fn error_descriptions_include_request_violations() {
+        let invalid = json!({
+            "kind": "invalidRequest",
+            "violations": [
+                { "path": "questions[0].options", "rule": "maxOptions", "actual": 117, "limit": 10 }
+            ]
+        });
+        assert_eq!(
+            describe_error_data(Some(&invalid)).unwrap(),
+            "returned an error (invalidRequest: questions[0].options maxOptions is 117, limit 10)"
+        );
+        assert_eq!(
+            describe_error_data(Some(&json!({ "kind": "unavailable" }))).unwrap(),
+            "returned an error (unavailable)"
+        );
+        assert!(describe_error_data(None).is_none());
     }
 
     #[test]
