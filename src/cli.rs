@@ -86,7 +86,7 @@ pub struct CategoriesArgs {
 
 #[derive(Debug, clap::Args)]
 pub struct ListClaimsArgs {
-    /// Filter claims by status (currently supports: in_progress).
+    /// Filter claims by status (currently supports: in_progress, pending).
     #[arg(long)]
     pub filter: Option<String>,
     /// Access token used to authenticate with Forma.

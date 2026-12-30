@@ -46,7 +46,7 @@ pub struct LoginCompleteParams {
 
 #[derive(serde::Deserialize, schemars::JsonSchema, Default)]
 pub struct ListClaimsParams {
-    /// Optional filter for claim status. Currently supports `in_progress`.
+    /// Optional filter for claim status. Currently supports `in_progress` and `pending`.
     pub filter: Option<String>,
 }
 
@@ -215,13 +215,18 @@ impl FormanatorMcpServer {
         let token = self.token()?;
         let filter = match params.filter.as_deref() {
             None => None,
-            Some("in_progress") => Some(ClaimsFilter::InProgress),
-            Some(other) => {
-                return Err(McpError::invalid_params(
-                    format!("Invalid filter value '{other}'. Currently supported: in_progress"),
-                    None,
-                ));
-            }
+            Some(value) => match ClaimsFilter::parse(value) {
+                Some(filter) => Some(filter),
+                None => {
+                    return Err(McpError::invalid_params(
+                        format!(
+                            "Invalid filter value '{value}'. Currently supported: {}",
+                            ClaimsFilter::SUPPORTED_VALUES
+                        ),
+                        None,
+                    ));
+                }
+            },
         };
         let claims = get_claims_list(&token, filter)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
