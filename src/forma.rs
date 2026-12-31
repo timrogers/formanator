@@ -465,7 +465,7 @@ pub fn benefits_for_inference(
         .collect();
     if funded.is_empty() {
         bail!(
-            "None of your Forma benefits have money left, so there's nothing to claim against. Run `formanator benefits` to check your balances."
+            "None of your Forma benefits have money left, so Formanator can't choose one for you. Run `formanator benefits` to check your balances. To submit anyway, name the benefit yourself: pass every detail to `formanator submit-claim`, or fill in the `benefit` column of a CSV from `formanator generate-template-csv`."
         );
     }
     Ok(funded)
