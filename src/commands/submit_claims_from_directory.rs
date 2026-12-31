@@ -9,7 +9,7 @@ use colored::Colorize;
 use crate::claims::{ClaimInput, claim_input_to_create_options};
 use crate::cli::SubmitClaimsFromDirectoryArgs;
 use crate::config::resolve_access_token;
-use crate::forma::{create_claim, get_benefits_with_categories};
+use crate::forma::{benefits_for_inference, create_claim, get_benefits_with_categories};
 use crate::llm::{infer_all_from_receipt, is_provider_error};
 use crate::prompt::prompt;
 use crate::verbose;
@@ -158,7 +158,7 @@ pub fn run(args: SubmitClaimsFromDirectoryArgs) -> Result<()> {
     }
     println!();
 
-    let benefits = get_benefits_with_categories(&access_token)?;
+    let benefits = benefits_for_inference(get_benefits_with_categories(&access_token)?);
 
     // Every receipt is analysed up front so all the confirmation prompts
     // happen together, without waiting for the LLM in between.

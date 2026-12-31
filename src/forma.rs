@@ -320,6 +320,11 @@ fn handle_error_response(status: reqwest::StatusCode, body: &str) -> anyhow::Err
                 "Your Forma access token is invalid. Please log in again with `formanator login`."
             );
         }
+        if message.contains("does not have access to this wallet") {
+            return anyhow!(
+                "Forma won't accept claims for this benefit. It may have ended or have no money left. Run `formanator benefits` to see your benefits and balances."
+            );
+        }
         return anyhow!("{}", message);
     }
 
@@ -447,6 +452,16 @@ pub fn get_benefits_with_categories(access_token: &str) -> Result<Vec<BenefitWit
         });
     }
     Ok(out)
+}
+
+/// Narrows benefits to those with money left, so inference doesn't pick a
+/// benefit that Forma will reject. If none have a balance, all are kept.
+pub fn benefits_for_inference(benefits: Vec<BenefitWithCategories>) -> Vec<BenefitWithCategories> {
+    let has_balance = |b: &BenefitWithCategories| b.benefit.remaining_amount > 0.0;
+    if !benefits.iter().any(has_balance) {
+        return benefits;
+    }
+    benefits.into_iter().filter(has_balance).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -692,6 +707,15 @@ mod tests {
     }
 
     #[test]
+    fn handle_error_wallet_access_returns_benefit_message() {
+        let body = r#"{"errors":{"message":"An attempt was made to perform an operation that is not permitted: Member does not have access to this wallet."}}"#;
+        let err = handle_error_response(reqwest::StatusCode::FORBIDDEN, body);
+        let msg = format!("{err}");
+        assert!(!msg.contains("wallet"), "{msg}");
+        assert!(msg.contains("formanator benefits"), "{msg}");
+    }
+
+    #[test]
     fn handle_error_generic_returns_message_from_body() {
         let body = fixture("error_generic.json");
         let err = handle_error_response(reqwest::StatusCode::FORBIDDEN, &body);
@@ -822,6 +846,31 @@ mod tests {
         assert_eq!(json["name"], "Lifestyle Spending Account");
         assert_eq!(json["remainingAmount"], 12.34);
         assert_eq!(json["remainingAmountCurrency"], "USD");
+    }
+
+    #[test]
+    fn benefits_for_inference_skips_empty_benefits_unless_all_are_empty() {
+        let benefit = |name: &str, remaining_amount: f64| BenefitWithCategories {
+            benefit: Benefit {
+                id: name.to_string(),
+                name: name.to_string(),
+                remaining_amount,
+                remaining_amount_currency: "USD".to_string(),
+            },
+            categories: vec![],
+        };
+        let names = |benefits: Vec<BenefitWithCategories>| -> Vec<String> {
+            benefits.into_iter().map(|b| b.benefit.name).collect()
+        };
+
+        let mixed = vec![benefit("Remote Life", 0.0), benefit("FRA", 12.5)];
+        assert_eq!(names(benefits_for_inference(mixed)), ["FRA"]);
+
+        let empty = vec![benefit("Remote Life", 0.0), benefit("Learning", 0.0)];
+        assert_eq!(
+            names(benefits_for_inference(empty)),
+            ["Remote Life", "Learning"]
+        );
     }
 
     #[test]

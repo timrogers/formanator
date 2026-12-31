@@ -5,7 +5,7 @@ use crate::category_inference::{CategoryInferenceOptions, infer_category_and_ben
 use crate::claims::{claim_input_to_create_options, read_claims_from_csv};
 use crate::cli::SubmitClaimsFromCsvArgs;
 use crate::config::resolve_access_token;
-use crate::forma::{create_claim, get_benefits_with_categories};
+use crate::forma::{benefits_for_inference, create_claim, get_benefits_with_categories};
 use crate::llm::infer_all_from_receipt;
 use crate::verbose;
 
@@ -22,7 +22,7 @@ pub fn run(args: SubmitClaimsFromCsvArgs) -> Result<()> {
         bail!("Your CSV doesn't seem to contain any claims. Have you filled out the template?");
     }
 
-    let benefits = get_benefits_with_categories(&access_token)?;
+    let benefits = benefits_for_inference(get_benefits_with_categories(&access_token)?);
     let total = claims.len();
 
     for (index, mut claim) in claims.into_iter().enumerate() {
