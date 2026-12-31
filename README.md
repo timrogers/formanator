@@ -103,7 +103,7 @@ Jev receives only the merchant, description and the valid benefit/category pairs
 
 Full inference from a receipt, including benefit and category selection, continues to use the configured vision-capable LLM.
 
-When Formanator infers the benefit, it only offers benefits that have money left, so it won't pick an empty benefit that Forma would reject. If every benefit is empty, it offers all of them.
+When Formanator infers the benefit, it only offers benefits that have money left, so it won't pick an empty benefit that Forma would reject. If no benefit has money left, it stops before analysing any receipts.
 
 ### Submitting claims in bulk
 

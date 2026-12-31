@@ -455,13 +455,20 @@ pub fn get_benefits_with_categories(access_token: &str) -> Result<Vec<BenefitWit
 }
 
 /// Narrows benefits to those with money left, so inference doesn't pick a
-/// benefit that Forma will reject. If none have a balance, all are kept.
-pub fn benefits_for_inference(benefits: Vec<BenefitWithCategories>) -> Vec<BenefitWithCategories> {
-    let has_balance = |b: &BenefitWithCategories| b.benefit.remaining_amount > 0.0;
-    if !benefits.iter().any(has_balance) {
-        return benefits;
+/// benefit that Forma will reject.
+pub fn benefits_for_inference(
+    benefits: Vec<BenefitWithCategories>,
+) -> Result<Vec<BenefitWithCategories>> {
+    let funded: Vec<_> = benefits
+        .into_iter()
+        .filter(|b| b.benefit.remaining_amount > 0.0)
+        .collect();
+    if funded.is_empty() {
+        bail!(
+            "None of your Forma benefits have money left, so there's nothing to claim against. Run `formanator benefits` to check your balances."
+        );
     }
-    benefits.into_iter().filter(has_balance).collect()
+    Ok(funded)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -864,13 +871,11 @@ mod tests {
         };
 
         let mixed = vec![benefit("Remote Life", 0.0), benefit("FRA", 12.5)];
-        assert_eq!(names(benefits_for_inference(mixed)), ["FRA"]);
+        assert_eq!(names(benefits_for_inference(mixed).unwrap()), ["FRA"]);
 
         let empty = vec![benefit("Remote Life", 0.0), benefit("Learning", 0.0)];
-        assert_eq!(
-            names(benefits_for_inference(empty)),
-            ["Remote Life", "Learning"]
-        );
+        let err = benefits_for_inference(empty).unwrap_err().to_string();
+        assert!(err.contains("formanator benefits"), "{err}");
     }
 
     #[test]

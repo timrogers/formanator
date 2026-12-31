@@ -158,7 +158,7 @@ pub fn run(args: SubmitClaimsFromDirectoryArgs) -> Result<()> {
     }
     println!();
 
-    let benefits = benefits_for_inference(get_benefits_with_categories(&access_token)?);
+    let benefits = benefits_for_inference(get_benefits_with_categories(&access_token)?)?;
 
     // Every receipt is analysed up front so all the confirmation prompts
     // happen together, without waiting for the LLM in between.

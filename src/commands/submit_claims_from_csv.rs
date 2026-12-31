@@ -22,7 +22,7 @@ pub fn run(args: SubmitClaimsFromCsvArgs) -> Result<()> {
         bail!("Your CSV doesn't seem to contain any claims. Have you filled out the template?");
     }
 
-    let benefits = benefits_for_inference(get_benefits_with_categories(&access_token)?);
+    let benefits = get_benefits_with_categories(&access_token)?;
     let total = claims.len();
 
     for (index, mut claim) in claims.into_iter().enumerate() {
@@ -60,7 +60,7 @@ pub fn run(args: SubmitClaimsFromCsvArgs) -> Result<()> {
                 }
                 let inferred = infer_all_from_receipt(
                     &claim.receipt_path[0],
-                    &benefits,
+                    &benefits_for_inference(benefits.clone())?,
                     args.openai_api_key.as_deref(),
                     args.openai_base_url.as_deref(),
                     args.openai_model.as_deref(),
@@ -89,7 +89,7 @@ pub fn run(args: SubmitClaimsFromCsvArgs) -> Result<()> {
                 let inferred = infer_category_and_benefit(
                     &claim.merchant,
                     &claim.description,
-                    &benefits,
+                    &benefits_for_inference(benefits.clone())?,
                     &CategoryInferenceOptions {
                         provider: args.category_provider,
                         typesafe_api_key: args.typesafe_api_key.as_deref(),
