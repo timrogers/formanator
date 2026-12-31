@@ -387,15 +387,24 @@ pub fn infer_category_and_benefit(
         .iter()
         .flat_map(|b| {
             b.categories.iter().map(|c| {
-                c.subcategory_alias
-                    .clone()
-                    .unwrap_or_else(|| c.subcategory_name.clone())
+                format!(
+                    "{} ({} benefit, {})",
+                    c.subcategory_alias
+                        .clone()
+                        .unwrap_or_else(|| c.subcategory_name.clone()),
+                    b.benefit.name,
+                    if b.benefit.remaining_amount > 0.0 {
+                        "money left"
+                    } else {
+                        "no money left"
+                    }
+                )
             })
         })
         .collect();
 
     let prompt = format!(
-        "Your job is to predict the category for an expense claim based on the name of the merchant and a description of what was purchased. You should give a single, specific answer without any extra words or punctuation.\n\nHere are the possible categories:\n\n{}\n\nPlease predict the category for the following claim:\n\nMerchant: {}\nDescription: {}",
+        "Your job is to predict the category for an expense claim based on the name of the merchant and a description of what was purchased. You should give a single, specific answer without any extra words or punctuation: the category name only, without the benefit or money-left information in parentheses. If multiple categories fit equally well, prefer one whose benefit has money left, but a benefit with no money left is still valid.\n\nHere are the possible categories:\n\n{}\n\nPlease predict the category for the following claim:\n\nMerchant: {}\nDescription: {}",
         valid_categories.join("\n"),
         merchant,
         description,
@@ -491,14 +500,19 @@ pub fn infer_all_from_receipt(
             })
         })
         .collect();
-    let valid_benefits: Vec<String> = benefits_with_categories
+    let valid_benefits_list = benefits_with_categories
         .iter()
-        .map(|b| b.benefit.name.clone())
-        .collect();
-
-    let valid_benefits_list = valid_benefits
-        .iter()
-        .map(|b| format!("- `{b}`"))
+        .map(|b| {
+            format!(
+                "- `{}` ({})",
+                b.benefit.name,
+                if b.benefit.remaining_amount > 0.0 {
+                    "money left"
+                } else {
+                    "no money left"
+                }
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n");
     let valid_categories_list = valid_categories
@@ -508,7 +522,7 @@ pub fn infer_all_from_receipt(
         .join("\n");
 
     let prompt = format!(
-        "Your job is to analyze a receipt image and extract ALL required information for an expense claim. You must return a JSON object with the following fields:\n\n- amount: The total amount (e.g., \"25.99\")\n- merchant: The name of the merchant/store\n- purchaseDate: The date in YYYY-MM-DD format\n- description: A brief description of what was purchased\n- benefit: The most appropriate benefit category from the valid benefits list. Only benefits from the provided list are valid.\n- category: The most appropriate category from the valid categories list. Only categories from the provided list are valid.\n\nValid benefits:\n{valid_benefits_list}\n\nValid categories:\n{valid_categories_list}\n\nReturn ONLY a valid JSON object with these exact field names. Do not include any other text or formatting. Do not wrap the JSON object in a markdown code block syntax.",
+        "Your job is to analyze a receipt image and extract ALL required information for an expense claim. You must return a JSON object with the following fields:\n\n- amount: The total amount (e.g., \"25.99\")\n- merchant: The name of the merchant/store\n- purchaseDate: The date in YYYY-MM-DD format\n- description: A brief description of what was purchased\n- benefit: The most appropriate benefit category from the valid benefits list, without the money-left information in parentheses. Only benefits from the provided list are valid. If multiple benefits fit equally well, prefer one with money left, but a benefit with no money left is still valid.\n- category: The most appropriate category from the valid categories list. Only categories from the provided list are valid.\n\nValid benefits:\n{valid_benefits_list}\n\nValid categories:\n{valid_categories_list}\n\nReturn ONLY a valid JSON object with these exact field names. Do not include any other text or formatting. Do not wrap the JSON object in a markdown code block syntax.",
     );
 
     let raw = match &provider {

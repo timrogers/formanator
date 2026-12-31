@@ -79,6 +79,8 @@ When submitting a claim you can either provide every detail manually or let an L
 
 If both an OpenAI-compatible API key and the GitHub Copilot CLI are available, Formanator prefers the OpenAI-compatible API.
 
+When Formanator infers a benefit for you, it only considers benefits that are still active — benefits that have ended are skipped, since Forma rejects claims against them. An active benefit with no money left can still be chosen, since Forma can reimburse claims from future deposits, but inference prefers a benefit with money left when several could apply. If you name a benefit yourself, Formanator submits against it as specified.
+
 #### Using Jev for benefit and category selection
 
 [Jev](https://docs.typesafe.ai/introduction) is TypeSafe's System One decision model. Instead of generating free-form text, it answers narrowly defined questions with typed choices and calibrated probabilities that application code can validate and act on.
@@ -99,7 +101,7 @@ formanator submit-claim \
 
 You can also pass the key with `--typesafe-api-key`, or set `FORMANATOR_CATEGORY_PROVIDER=jev` instead of passing `--category-provider` each time.
 
-Jev receives only the merchant, description and the valid benefit/category pairs returned by Forma. It does not receive receipt images. If Jev's confidence is below 0.5 or it determines that none of the available categories match, Formanator visibly falls back to the configured OpenAI-compatible provider or GitHub Copilot CLI. TypeSafe authentication and API errors are reported directly rather than silently falling back.
+Jev receives only the merchant, description, the valid benefit/category pairs returned by Forma, and whether each benefit has money left. It does not receive receipt images. If Jev's confidence is below 0.5 or it determines that none of the available categories match, Formanator visibly falls back to the configured OpenAI-compatible provider or GitHub Copilot CLI. TypeSafe authentication and API errors are reported directly rather than silently falling back.
 
 Full inference from a receipt, including benefit and category selection, continues to use the configured vision-capable LLM.
 

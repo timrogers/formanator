@@ -104,6 +104,7 @@ pub fn infer_category_and_benefit(
                 json!({
                     "benefit": benefit.benefit.name,
                     "category": category_name,
+                    "has_money_left": benefit.benefit.remaining_amount > 0.0,
                 }),
             );
             options.insert(
@@ -144,7 +145,7 @@ pub fn infer_category_and_benefit(
             "category",
             ChoiceQuestion {
                 question_type: "choice",
-                instructions: "Which Forma benefit and category pair best describes this expense claim?",
+                instructions: "Which Forma benefit and category pair best describes this expense claim? If multiple pairs fit equally well, prefer one whose benefit has money left, but a benefit with no money left is still valid.",
                 criteria,
             },
         )]),

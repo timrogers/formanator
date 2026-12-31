@@ -71,6 +71,7 @@ fn fixture_benefits_with_categories() -> Vec<BenefitWithCategories> {
             name: "Flexible Reimbursement Account".to_string(),
             remaining_amount: 200.0,
             remaining_amount_currency: "GBP".to_string(),
+            is_active: true,
         },
         categories: vec![
             // Raw subcategory (no alias) — the text-only fixture response
@@ -108,6 +109,7 @@ fn fixture_benefits_with_categories() -> Vec<BenefitWithCategories> {
             name: "Wellness and Lifestyle".to_string(),
             remaining_amount: 750.5,
             remaining_amount_currency: "GBP".to_string(),
+            is_active: true,
         },
         categories: vec![Category {
             category_id: "cat-fitness".to_string(),

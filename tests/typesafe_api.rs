@@ -42,6 +42,7 @@ fn fixture_benefits_with_categories() -> Vec<BenefitWithCategories> {
                 name: "Flexible Reimbursement Account".to_string(),
                 remaining_amount: 200.0,
                 remaining_amount_currency: "GBP".to_string(),
+                is_active: true,
             },
             categories: vec![Category {
                 category_id: "education".to_string(),
@@ -58,6 +59,7 @@ fn fixture_benefits_with_categories() -> Vec<BenefitWithCategories> {
                 name: "Wellness and Lifestyle".to_string(),
                 remaining_amount: 500.0,
                 remaining_amount_currency: "GBP".to_string(),
+                is_active: true,
             },
             categories: vec![Category {
                 category_id: "fitness".to_string(),
@@ -89,15 +91,17 @@ fn jev_maps_a_choice_back_to_the_exact_benefit_and_category() {
                 "questions": {
                     "category": {
                         "type": "choice",
-                        "instructions": "Which Forma benefit and category pair best describes this expense claim?",
+                        "instructions": "Which Forma benefit and category pair best describes this expense claim? If multiple pairs fit equally well, prefer one whose benefit has money left, but a benefit with no money left is still valid.",
                         "criteria": {
                             "category_0_0": {
                                 "benefit": "Flexible Reimbursement Account",
-                                "category": "University Program"
+                                "category": "University Program",
+                                "has_money_left": true
                             },
                             "category_1_0": {
                                 "benefit": "Wellness and Lifestyle",
-                                "category": "Gym Membership"
+                                "category": "Gym Membership",
+                                "has_money_left": true
                             },
                             "no_match": "None of the listed benefit and category pairs appropriately describes the purchase."
                         }

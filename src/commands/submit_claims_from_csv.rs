@@ -5,7 +5,7 @@ use crate::category_inference::{CategoryInferenceOptions, infer_category_and_ben
 use crate::claims::{claim_input_to_create_options, read_claims_from_csv};
 use crate::cli::SubmitClaimsFromCsvArgs;
 use crate::config::resolve_access_token;
-use crate::forma::{create_claim, get_benefits_with_categories};
+use crate::forma::{benefits_for_inference, create_claim, get_benefits_with_categories};
 use crate::llm::infer_all_from_receipt;
 use crate::verbose;
 
@@ -58,9 +58,10 @@ pub fn run(args: SubmitClaimsFromCsvArgs) -> Result<()> {
                         "To infer all claim details from the receipt, you must provide at least one path in the `receiptPath` column."
                     );
                 }
+                let inference_benefits = benefits_for_inference(benefits.clone())?;
                 let inferred = infer_all_from_receipt(
                     &claim.receipt_path[0],
-                    &benefits,
+                    &inference_benefits,
                     args.openai_api_key.as_deref(),
                     args.openai_base_url.as_deref(),
                     args.openai_model.as_deref(),
@@ -86,10 +87,11 @@ pub fn run(args: SubmitClaimsFromCsvArgs) -> Result<()> {
                     create_claim(&opts)
                 }
             } else if benefit_category_empty && other_details_all_filled {
+                let inference_benefits = benefits_for_inference(benefits.clone())?;
                 let inferred = infer_category_and_benefit(
                     &claim.merchant,
                     &claim.description,
-                    &benefits,
+                    &inference_benefits,
                     &CategoryInferenceOptions {
                         provider: args.category_provider,
                         typesafe_api_key: args.typesafe_api_key.as_deref(),
