@@ -133,6 +133,12 @@ pub struct Benefit {
     pub remaining_amount: f64,
     #[serde(rename = "remainingAmountCurrency")]
     pub remaining_amount_currency: String,
+    /// Whether the benefit is still active. Inactive benefits have ended
+    /// and Forma rejects claims against them, even though they may still
+    /// be returned as eligible. An active benefit can have no money left
+    /// and still accept claims against future deposits.
+    #[serde(rename = "isActive")]
+    pub is_active: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -241,6 +247,19 @@ struct EmployeeWallet {
 #[derive(Debug, Deserialize)]
 struct EmployeeWalletConfig {
     wallet_name: String,
+    #[serde(default)]
+    active: Option<bool>,
+    #[serde(default)]
+    account_status: Option<String>,
+}
+
+impl EmployeeWalletConfig {
+    /// A benefit is inactive only when Forma explicitly says so. If the
+    /// status fields are absent, assume the benefit is active so that
+    /// payloads from other employers keep working.
+    fn is_active(&self) -> bool {
+        self.active != Some(false) && self.account_status.as_deref() != Some("inactive")
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -320,6 +339,11 @@ fn handle_error_response(status: reqwest::StatusCode, body: &str) -> anyhow::Err
                 "Your Forma access token is invalid. Please log in again with `formanator login`."
             );
         }
+        if message.contains("does not have access to this wallet") {
+            return anyhow!(
+                "Forma won't accept claims for this benefit — it may have ended. Run `formanator benefits` to see your benefits and balances."
+            );
+        }
         return anyhow!("{}", message);
     }
 
@@ -377,6 +401,7 @@ pub fn get_benefits(access_token: &str) -> Result<Vec<Benefit>> {
         .filter(|w| w.is_employee_eligible)
         .map(|w| Benefit {
             id: w.id,
+            is_active: w.company_wallet_configuration.is_active(),
             name: w.company_wallet_configuration.wallet_name,
             remaining_amount: w.amount,
             remaining_amount_currency: currency.clone(),
@@ -447,6 +472,29 @@ pub fn get_benefits_with_categories(access_token: &str) -> Result<Vec<BenefitWit
         });
     }
     Ok(out)
+}
+
+/// Narrows benefits to those that are still active, so inference doesn't
+/// pick a benefit that has ended and that Forma will reject.
+///
+/// Active benefits with no money left are kept: Forma accepts claims
+/// against them and reimburses from future deposits. Benefits with money
+/// left are sorted first so inference prefers them when several benefits
+/// could apply.
+pub fn benefits_for_inference(
+    benefits: Vec<BenefitWithCategories>,
+) -> Result<Vec<BenefitWithCategories>> {
+    let mut active: Vec<_> = benefits
+        .into_iter()
+        .filter(|b| b.benefit.is_active)
+        .collect();
+    if active.is_empty() {
+        bail!(
+            "None of your Forma benefits are active, so Formanator can't choose one for you. Run `formanator benefits` to check your benefits. To submit anyway, name the benefit yourself: pass every detail to `formanator submit-claim`, or fill in both the `benefit` and `category` columns of a CSV from `formanator generate-template-csv`."
+        );
+    }
+    active.sort_by_key(|b| std::cmp::Reverse(b.benefit.remaining_amount > 0.0));
+    Ok(active)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -702,6 +750,16 @@ mod tests {
     }
 
     #[test]
+    fn handle_error_wallet_access_returns_benefit_message() {
+        let body = r#"{"errors":{"message":"An attempt was made to perform an operation that is not permitted: Member does not have access to this wallet."}}"#;
+        let err = handle_error_response(reqwest::StatusCode::FORBIDDEN, body);
+        let msg = format!("{err}");
+        assert!(!msg.contains("wallet"), "{msg}");
+        assert!(msg.contains("may have ended"), "{msg}");
+        assert!(msg.contains("formanator benefits"), "{msg}");
+    }
+
+    #[test]
     fn handle_error_unknown_shape_falls_back_to_status_and_body() {
         let body = fixture("error_unknown_shape.json");
         let err = handle_error_response(reqwest::StatusCode::INTERNAL_SERVER_ERROR, &body);
@@ -741,6 +799,72 @@ mod tests {
             .filter(|w| w.is_employee_eligible)
             .count();
         assert_eq!(eligible, 3);
+
+        // Eligible wallets can still be inactive: only the Flexible
+        // Reimbursement Account is active in the fixture.
+        let active: Vec<_> = parsed
+            .data
+            .employee
+            .employee_wallets
+            .iter()
+            .filter(|w| w.is_employee_eligible && w.company_wallet_configuration.is_active())
+            .map(|w| w.company_wallet_configuration.wallet_name.as_str())
+            .collect();
+        assert_eq!(active, ["Flexible Reimbursement Account"]);
+    }
+
+    #[test]
+    fn wallet_config_is_active_defaults_to_true_without_status_fields() {
+        let config: EmployeeWalletConfig =
+            serde_json::from_str(r#"{"wallet_name":"Benefit"}"#).unwrap();
+        assert!(config.is_active());
+
+        let config: EmployeeWalletConfig =
+            serde_json::from_str(r#"{"wallet_name":"Benefit","active":false}"#).unwrap();
+        assert!(!config.is_active());
+
+        let config: EmployeeWalletConfig = serde_json::from_str(
+            r#"{"wallet_name":"Benefit","active":true,"account_status":"inactive"}"#,
+        )
+        .unwrap();
+        assert!(!config.is_active());
+    }
+
+    #[test]
+    fn benefits_for_inference_skips_inactive_but_keeps_exhausted_active() {
+        let benefit = |name: &str, remaining_amount: f64, is_active: bool| BenefitWithCategories {
+            benefit: Benefit {
+                id: name.to_string(),
+                name: name.to_string(),
+                remaining_amount,
+                remaining_amount_currency: "USD".to_string(),
+                is_active,
+            },
+            categories: vec![],
+        };
+        let names = |benefits: Vec<BenefitWithCategories>| -> Vec<String> {
+            benefits.into_iter().map(|b| b.benefit.name).collect()
+        };
+
+        // An exhausted active benefit is kept, an inactive benefit is
+        // skipped even with money left, and funded benefits come first.
+        let mixed = vec![
+            benefit("Remote Life", 100.0, false),
+            benefit("Flexible Reimbursement Account", 0.0, true),
+            benefit("Learning", 50.0, true),
+        ];
+        assert_eq!(
+            names(benefits_for_inference(mixed).unwrap()),
+            ["Learning", "Flexible Reimbursement Account"]
+        );
+
+        let inactive = vec![benefit("Remote Life", 0.0, false)];
+        let err = benefits_for_inference(inactive).unwrap_err().to_string();
+        assert!(
+            err.contains("None of your Forma benefits are active"),
+            "{err}"
+        );
+        assert!(err.contains("`benefit` and `category`"), "{err}");
     }
 
     #[test]
@@ -816,6 +940,7 @@ mod tests {
             name: "Lifestyle Spending Account".to_string(),
             remaining_amount: 12.34,
             remaining_amount_currency: "USD".to_string(),
+            is_active: true,
         };
         let json = serde_json::to_value(&benefit).unwrap();
         assert_eq!(json["id"], "wallet-1");
@@ -832,6 +957,7 @@ mod tests {
                 name: "LSA".to_string(),
                 remaining_amount: 1.0,
                 remaining_amount_currency: "USD".to_string(),
+                is_active: true,
             },
             categories: vec![Category {
                 category_id: "c1".to_string(),

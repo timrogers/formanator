@@ -5,7 +5,7 @@ use crate::category_inference::{CategoryInferenceOptions, infer_category_and_ben
 use crate::claims::{ClaimInput, claim_input_to_create_options};
 use crate::cli::SubmitClaimArgs;
 use crate::config::resolve_access_token;
-use crate::forma::{create_claim, get_benefits_with_categories};
+use crate::forma::{benefits_for_inference, create_claim, get_benefits_with_categories};
 use crate::llm::infer_all_from_receipt;
 use crate::prompt::prompt;
 use crate::verbose;
@@ -87,7 +87,7 @@ pub fn run(args: SubmitClaimArgs) -> Result<()> {
     } else if !has_some_manual {
         // Full receipt inference mode. Uses OpenAI when a key is provided,
         // otherwise falls back to the GitHub Copilot CLI.
-        let benefits = get_benefits_with_categories(&access_token)?;
+        let benefits = benefits_for_inference(get_benefits_with_categories(&access_token)?)?;
         let inferred = infer_all_from_receipt(
             &receipt_path[0],
             &benefits,
@@ -138,7 +138,7 @@ pub fn run(args: SubmitClaimArgs) -> Result<()> {
     ) {
         // Legacy mode: infer benefit and category only. Uses OpenAI when a
         // key is provided, otherwise the GitHub Copilot CLI.
-        let benefits = get_benefits_with_categories(&access_token)?;
+        let benefits = benefits_for_inference(get_benefits_with_categories(&access_token)?)?;
         let inferred = infer_category_and_benefit(
             &merchant,
             &description,
