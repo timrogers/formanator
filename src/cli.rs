@@ -152,7 +152,7 @@ pub struct SubmitClaimArgs {
     /// Run through the entire flow without actually submitting the claim.
     #[arg(long)]
     pub dry_run: bool,
-    /// Log HTTP requests and responses to stderr for debugging.
+    /// Log HTTP requests and Copilot CLI inference, including prompts, to stderr for debugging.
     #[arg(long)]
     pub verbose: bool,
 }
@@ -198,7 +198,7 @@ pub struct SubmitClaimsFromCsvArgs {
     /// Run through the entire flow without actually submitting the claims.
     #[arg(long)]
     pub dry_run: bool,
-    /// Log HTTP requests and responses to stderr for debugging.
+    /// Log HTTP requests and Copilot CLI inference, including prompts, to stderr for debugging.
     #[arg(long)]
     pub verbose: bool,
 }
@@ -232,7 +232,7 @@ pub struct SubmitClaimsFromDirectoryArgs {
     /// Run through the entire flow without actually submitting the claims.
     #[arg(long)]
     pub dry_run: bool,
-    /// Log HTTP requests and responses to stderr for debugging.
+    /// Log HTTP requests and Copilot CLI inference, including prompts, to stderr for debugging.
     #[arg(long)]
     pub verbose: bool,
 }

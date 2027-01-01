@@ -302,6 +302,13 @@ async fn copilot_run_session(
         None => message,
     };
 
+    if is_verbose() {
+        eprintln!(
+            "[verbose] > GitHub Copilot request: {}",
+            copilot_request_summary(&message)
+        );
+    }
+
     let event = session
         .send_and_wait(message)
         .await
@@ -324,6 +331,26 @@ async fn copilot_run_session(
     }
 
     Ok(response)
+}
+
+fn copilot_request_summary(message: &MessageOptions) -> serde_json::Value {
+    let attachments: Vec<_> = message
+        .attachments
+        .iter()
+        .flatten()
+        .filter_map(|attachment| match attachment {
+            Attachment::Blob {
+                mime_type,
+                display_name,
+                ..
+            } => Some(serde_json::json!({
+                "displayName": display_name,
+                "mimeType": mime_type,
+            })),
+            _ => None,
+        })
+        .collect();
+    serde_json::json!({ "prompt": message.prompt, "attachments": attachments })
 }
 
 fn user_text_message(text: String) -> Result<ChatCompletionRequestMessage> {
@@ -688,4 +715,36 @@ fn image_mime_type(path: &Path) -> String {
         _ => "image/jpeg",
     }
     .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn copilot_request_summary_includes_the_full_text_prompt() {
+        let prompt = "Choose a category.\n\nMerchant: Example Books\nDescription: A book";
+        assert_eq!(
+            copilot_request_summary(&MessageOptions::new(prompt)),
+            json!({ "prompt": prompt, "attachments": [] })
+        );
+    }
+
+    #[test]
+    fn copilot_request_summary_includes_receipt_metadata_but_not_image_data() {
+        let message =
+            MessageOptions::new("Read the receipt.").with_attachments(vec![Attachment::Blob {
+                data: "c3ludGhldGljIGltYWdl".into(),
+                mime_type: "image/png".into(),
+                display_name: Some("receipt".into()),
+            }]);
+        assert_eq!(
+            copilot_request_summary(&message),
+            json!({
+                "prompt": "Read the receipt.",
+                "attachments": [{ "displayName": "receipt", "mimeType": "image/png" }],
+            })
+        );
+    }
 }
