@@ -83,6 +83,16 @@ impl Default for FormanatorMcpServer {
     }
 }
 
+/// Run work that uses `reqwest::blocking` off the async worker threads. Calling
+/// it directly from a handler stalls the runtime, and panics in debug builds.
+async fn run_blocking<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, McpError> + Send + 'static,
+) -> Result<T, McpError> {
+    tokio::task::spawn_blocking(task)
+        .await
+        .map_err(|_| McpError::internal_error("Background task failed", None))?
+}
+
 #[tool_router]
 impl FormanatorMcpServer {
     pub fn new(access_token: Option<String>) -> Self {
@@ -160,8 +170,11 @@ impl FormanatorMcpServer {
         &self,
         Parameters(params): Parameters<LoginStartParams>,
     ) -> Result<CallToolResult, McpError> {
-        request_magic_link(&params.email)
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        run_blocking(move || {
+            request_magic_link(&params.email)
+                .map_err(|e| McpError::internal_error(e.to_string(), None))
+        })
+        .await?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             "Forma has emailed a magic link. Call `login_complete` with the magic link from that email.",
         )]))
@@ -180,9 +193,7 @@ impl FormanatorMcpServer {
         Parameters(params): Parameters<LoginCompleteParams>,
     ) -> Result<CallToolResult, McpError> {
         let server = self.clone();
-        tokio::task::spawn_blocking(move || server.complete_login(&params.magic_link))
-            .await
-            .map_err(|_| McpError::internal_error("Login task failed", None))??;
+        run_blocking(move || server.complete_login(&params.magic_link)).await?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             "You are now logged in to Forma. The access token has been stored locally.",
         )]))
@@ -197,8 +208,11 @@ impl FormanatorMcpServer {
         Parameters(_params): Parameters<ListBenefitsParams>,
     ) -> Result<CallToolResult, McpError> {
         let token = self.token()?;
-        let benefits = get_benefits_with_categories(&token)
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let benefits = run_blocking(move || {
+            get_benefits_with_categories(&token)
+                .map_err(|e| McpError::internal_error(e.to_string(), None))
+        })
+        .await?;
         let json = serde_json::to_string_pretty(&benefits)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
@@ -228,8 +242,11 @@ impl FormanatorMcpServer {
                 }
             },
         };
-        let claims = get_claims_list(&token, filter)
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let claims = run_blocking(move || {
+            get_claims_list(&token, filter)
+                .map_err(|e| McpError::internal_error(e.to_string(), None))
+        })
+        .await?;
         let json = serde_json::to_string_pretty(&claims)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
@@ -257,16 +274,19 @@ impl FormanatorMcpServer {
             description: params.description,
             receipt_path: params.receipt_path.into_iter().map(PathBuf::from).collect(),
         };
-        let opts = claim_input_to_create_options(&claim, &token)
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        match create_claim(&opts) {
-            Ok(()) => Ok(CallToolResult::success(vec![ContentBlock::text(
-                "Claim created successfully",
-            )])),
-            Err(e) => Ok(CallToolResult::error(vec![ContentBlock::text(
-                e.to_string(),
-            )])),
-        }
+        run_blocking(move || {
+            let opts = claim_input_to_create_options(&claim, &token)
+                .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            match create_claim(&opts) {
+                Ok(()) => Ok(CallToolResult::success(vec![ContentBlock::text(
+                    "Claim created successfully",
+                )])),
+                Err(e) => Ok(CallToolResult::error(vec![ContentBlock::text(
+                    e.to_string(),
+                )])),
+            }
+        })
+        .await
     }
 }
 
@@ -471,5 +491,66 @@ mod tests {
 
         mock.assert();
         assert_eq!(mcp_server.token().expect("token should be stored"), TOKEN);
+    }
+
+    #[serial]
+    #[test]
+    fn login_start_requests_magic_link_from_async_runtime() {
+        let server = MockServer::start();
+        let _api_base = ApiBaseGuard::new(&server.base_url());
+        let mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/client/auth/v2/login/magic")
+                .json_body(serde_json::json!({ "email": "user@example.com" }));
+            then.status(200).body(r#"{"success":true}"#);
+        });
+
+        let mcp_server = FormanatorMcpServer::new(None);
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        runtime
+            .block_on(mcp_server.login_start(Parameters(LoginStartParams {
+                email: "user@example.com".to_string(),
+            })))
+            .expect("magic link request should succeed");
+
+        mock.assert();
+    }
+
+    #[serial]
+    #[test]
+    fn authenticated_tools_call_forma_from_async_runtime() {
+        let server = MockServer::start();
+        let _api_base = ApiBaseGuard::new(&server.base_url());
+        let mock = server.mock(|when, then| {
+            when.header("x-auth-token", TOKEN);
+            then.status(401);
+        });
+
+        let mcp_server = FormanatorMcpServer::new(Some(TOKEN.to_string()));
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        runtime.block_on(async {
+            mcp_server
+                .list_benefits_with_categories(Parameters(ListBenefitsParams {}))
+                .await
+                .expect_err("mock rejects the request");
+            mcp_server
+                .list_claims(Parameters(ListClaimsParams::default()))
+                .await
+                .expect_err("mock rejects the request");
+            mcp_server
+                .create_claim(Parameters(CreateClaimParams {
+                    amount: "10".to_string(),
+                    merchant: "Merchant".to_string(),
+                    purchase_date: "2026-01-01".to_string(),
+                    description: "Description".to_string(),
+                    receipt_path: vec![],
+                    benefit: "Benefit".to_string(),
+                    category: "Category".to_string(),
+                }))
+                .await
+                .expect_err("mock rejects the request");
+        });
+
+        mock.assert_calls(3);
     }
 }
