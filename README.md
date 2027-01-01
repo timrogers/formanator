@@ -79,6 +79,8 @@ When submitting a claim you can either provide every detail manually or let an L
 
 If both an OpenAI-compatible API key and the GitHub Copilot CLI are available, Formanator prefers the OpenAI-compatible API.
 
+For Copilot CLI inference, pass `--verbose` to log the full prompt, any receipt attachment's name and media type (but not the image data), and Copilot's response to stderr. These logs can contain claim details, so review them before sharing.
+
 When Formanator infers a benefit for you, it only considers benefits that are still active — benefits that have ended are skipped, since Forma rejects claims against them. An active benefit with no money left can still be chosen, since Forma can reimburse claims from future deposits, but inference prefers a benefit with money left when several could apply. If you name a benefit yourself, Formanator submits against it as specified.
 
 #### Using Jev for benefit and category selection
