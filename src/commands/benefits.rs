@@ -13,6 +13,8 @@ struct Row {
     name: String,
     #[tabled(rename = "Remaining Amount")]
     remaining: String,
+    #[tabled(rename = "Status")]
+    status: &'static str,
 }
 
 pub fn run(args: BenefitsArgs) -> Result<()> {
@@ -30,6 +32,7 @@ pub fn run(args: BenefitsArgs) -> Result<()> {
         .map(|b| Row {
             name: b.name,
             remaining: format!("{} {}", b.remaining_amount, b.remaining_amount_currency),
+            status: if b.is_active { "Active" } else { "Inactive" },
         })
         .collect();
 

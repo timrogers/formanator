@@ -9,7 +9,7 @@ use std::process::Command;
 use assert_cmd::prelude::*;
 use httpmock::prelude::*;
 use predicates::prelude::*;
-use predicates::str::contains;
+use predicates::str::{contains, is_match};
 use serial_test::serial;
 
 #[path = "common/mod.rs"]
@@ -196,9 +196,10 @@ fn benefits_command_renders_a_table_from_mock_profile_response() {
         .arg("benefits")
         .assert()
         .success()
-        .stdout(contains("Wellness and Lifestyle"))
+        .stdout(contains("Status"))
+        .stdout(is_match(r"Wellness and Lifestyle[^\r\n]*\bInactive\b").unwrap())
         .stdout(contains("Learning"))
-        .stdout(contains("Flexible Reimbursement Account"))
+        .stdout(is_match(r"Flexible Reimbursement Account[^\r\n]*\bActive\b").unwrap())
         .stdout(contains("GBP"))
         .stdout(contains("750.5"))
         // Ineligible wallets must not appear.

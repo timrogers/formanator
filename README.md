@@ -164,7 +164,7 @@ formanator submit-claim \
   --category "Cables & Cords"
 ```
 
-Use `formanator benefits` and `formanator categories --benefit <benefit>` to discover the valid values.
+Use `formanator benefits` to see each benefit's remaining balance and whether it is active or inactive. Use `formanator categories --benefit <benefit>` to list the categories for a benefit.
 
 ### Listing claims
 
