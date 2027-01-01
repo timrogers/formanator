@@ -30,7 +30,7 @@ pub struct Cli {
 pub enum Command {
     /// Connect Formanator to your Forma account with a magic link.
     Login(LoginArgs),
-    /// List benefits in your Forma account and their remaining balances.
+    /// List benefits in your Forma account with their status and remaining balances.
     Benefits(BenefitsArgs),
     /// List categories available for a Forma benefit.
     Categories(CategoriesArgs),
