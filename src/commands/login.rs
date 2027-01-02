@@ -122,6 +122,7 @@ fn fetch_tracking_redirect(link: &Url) -> Result<String> {
     let client = reqwest::blocking::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(10))
+        .user_agent("Mozilla/5.0")
         .build()
         .context("Failed to build Forma tracking client.")?;
     // Do not retain reqwest errors: they can include the credential-bearing URL.
@@ -309,7 +310,8 @@ mod tests {
         let mock = server.mock(|when, then| {
             when.method(httpmock::Method::GET)
                 .path("/ls/click")
-                .query_param("upn", "synthetic-tracking-token");
+                .query_param("upn", "synthetic-tracking-token")
+                .header("user-agent", "Mozilla/5.0");
             then.status(302).header("Location", &destination);
         });
         let target = server.mock(|when, then| {
