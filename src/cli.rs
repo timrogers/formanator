@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
 
+const RECEIPT_PRIVACY_NOTE: &str = "Privacy: receipts are uploaded to Forma unchanged, and when claim details are inferred, the receipt (or the first page of a PDF) is sent to the configured LLM provider. Redact sensitive data such as login codes, passwords or account numbers first, and make sure the redaction removes the text rather than covering it.";
+
 #[derive(Debug, Clone, Copy, Default, ValueEnum)]
 pub enum CategoryProvider {
     /// Use the configured OpenAI-compatible provider or GitHub Copilot CLI.
@@ -37,12 +39,15 @@ pub enum Command {
     /// List claims in your Forma account and their current status.
     ListClaims(ListClaimsArgs),
     /// Submit a single claim for a Forma benefit.
+    #[command(after_help = RECEIPT_PRIVACY_NOTE)]
     SubmitClaim(SubmitClaimArgs),
     /// Generate a template CSV for submitting multiple claims at once.
     GenerateTemplateCsv(GenerateTemplateCsvArgs),
     /// Submit multiple claims from a CSV.
+    #[command(after_help = RECEIPT_PRIVACY_NOTE)]
     SubmitClaimsFromCsv(SubmitClaimsFromCsvArgs),
     /// Submit claims for every receipt found in a directory.
+    #[command(after_help = RECEIPT_PRIVACY_NOTE)]
     SubmitClaimsFromDirectory(SubmitClaimsFromDirectoryArgs),
     /// Validate a completed claims CSV before submitting it.
     ValidateCsv(ValidateCsvArgs),
