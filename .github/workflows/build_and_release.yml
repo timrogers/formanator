@@ -2,6 +2,9 @@ name: Build, test and release
 
 on: push
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build and test
@@ -179,6 +182,8 @@ jobs:
       - build
       - create_and_sign_macos_universal_binary
     if: startsWith(github.event.ref, 'refs/tags/v')
+    permissions:
+      contents: write
     steps:
       - name: Sanitise Git ref for use in filenames
         id: sanitise_ref
